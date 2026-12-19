@@ -121,14 +121,9 @@ the trusted JDBC backend enforces the authenticated owner on all data queries.
 - Live end-to-end verification needs Supabase Auth/database and AI credentials;
   test actual imports against currently published job links.
 
-## Deployment limits
+## Deploy to Render
 
-The Java HTTP server is currently bound to loopback with strict Host checking.
-For public deployment, introduce an HTTPS reverse proxy with a verified host,
-appropriate cookie configuration, connection pooling, production request
-limits/monitoring, and an appropriate authentication refresh strategy. Keep the
-database and AI service credentials in the deployment secret store. The existing
-local development server is not a complete internet-facing production deployment.
+The Dockerfile builds React and Java into one service. Render provides HTTPS, the public hostname and port; Supabase supplies authentication and PostgreSQL. See [the Render deployment guide](docs/RENDER_DEPLOYMENT.md) for the complete setup, environment variables and limitations. Local development remains loopback-only by default.
 
 Historical documentation in docs/ describes the earlier application; this README
 describes the current implementation.

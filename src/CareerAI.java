@@ -12,6 +12,8 @@ final class CareerAI {
     static final ObjectMapper JSON = new ObjectMapper();
     static HttpClient http() { return ClientHolder.HTTP; } private static class ClientHolder { static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build(); }
     private final DatabaseManager store;
+    private final WindowLimit upstreamMinute=new WindowLimit(WindowLimit.positiveSetting("CAREER_AI_REQUESTS_PER_MINUTE",30,1000),60);
+    private final WindowLimit upstreamDay=new WindowLimit(WindowLimit.positiveSetting("CAREER_AI_REQUESTS_PER_DAY",150,100000),86400);
     private final Map<String, ArrayDeque<Long>> limits = new ConcurrentHashMap<>();
     private final String model = System.getenv().getOrDefault("CAREER_AI_MODEL", "gpt-4.1-mini");
     private final String key = System.getenv().getOrDefault("CAREER_AI_KEY", "");
@@ -65,6 +67,7 @@ final class CareerAI {
                 HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(75))
                     .header("Authorization", "Bearer " + key).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(encode(request))).build();
+                if(!upstreamMinute.take()||!upstreamDay.take()) throw new IllegalArgumentException("AI service request budget reached. Try again later.");
                 HttpResponse<InputStream> response = http().send(req, HttpResponse.BodyHandlers.ofInputStream());
                 try (InputStream body = response.body()) {
                     if (response.statusCode() == 429 || response.statusCode() >= 500) {

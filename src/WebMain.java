@@ -16,15 +16,28 @@ import java.util.TreeSet;
 
 public class WebMain {
     private final DatabaseManager store = new DatabaseManager();
-    private final LoginService login = new LoginService(store); private final SupabaseAuth auth = new SupabaseAuth(store); private final boolean localTest = System.getenv().getOrDefault("SUPABASE_DB_SCHEMA","").matches("resume_test_[a-f0-9]{32}") && List.of("localhost","127.0.0.1").contains(System.getenv("SUPABASE_DB_HOST"));
+    private final DeploymentConfig deployment;
+    private final LoginService login = new LoginService(store); private final SupabaseAuth auth; private final boolean localTest;
     private final SkillExtractor extractor = new SkillExtractor();
     private final CareerAI ai = new CareerAI(store);
     private final ReportManager reports = new ReportManager(store);
     private final ResumeFileReader files = new ResumeFileReader(); private final AtsChecker ats = new AtsChecker();
     private final Path webDirectory;
     private final String page;
+    private final WindowLimit loginLimit=new WindowLimit(60,60), registrationLimit=new WindowLimit(12,60);
+    private final java.util.concurrent.Semaphore heavyRequests=new java.util.concurrent.Semaphore(2,true);
+    private static final java.util.Set<String> HEAVY=java.util.Set.of("/match","/career-profile","/career-advice","/extract","/ats-file","/ats-text","/job-import");
 
-    public WebMain(Path webDirectory) throws IOException {
+    public WebMain(Path webDirectory) throws IOException { this(webDirectory,DeploymentConfig.from(System.getenv(),null)); }
+    WebMain(Path webDirectory,DeploymentConfig deployment) throws IOException {
+        this.deployment=deployment;
+        this.auth=new SupabaseAuth(store,deployment.secureCookies());
+        this.localTest=!deployment.publicMode() && System.getenv().getOrDefault("SUPABASE_DB_SCHEMA","").matches("resume_test_[a-f0-9]{32}") && List.of("localhost","127.0.0.1").contains(System.getenv().getOrDefault("SUPABASE_DB_HOST",""));
+        if(deployment.publicMode()){
+            if(System.getenv().getOrDefault("SUPABASE_URL","").isBlank()||System.getenv().getOrDefault("SUPABASE_PUBLISHABLE_KEY","").isBlank())throw new IOException("Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY for public hosting.");
+            String certificate=System.getenv().getOrDefault("SUPABASE_DB_SSL_ROOT_CERT","");
+            if(!certificate.isBlank()&&!Files.isReadable(Path.of(certificate)))throw new IOException("The configured Supabase TLS root certificate is not readable.");
+        }
         this.webDirectory = webDirectory;
         page = Files.readString(webDirectory.resolve("index.html"));
         try {
@@ -35,25 +48,36 @@ public class WebMain {
     }
 
     public static void main(String[] args) throws IOException {
-        int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
+        DeploymentConfig deployment=DeploymentConfig.from(System.getenv(),args.length==0?null:args[0]);
         Path webDirectory = args.length > 1 ? Path.of(args[1]) : Path.of("web");
-        WebMain app = new WebMain(webDirectory);
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        WebMain app = new WebMain(webDirectory,deployment);
+        HttpServer server = HttpServer.create(new InetSocketAddress(deployment.bindAddress(), deployment.port()), 0);
         server.createContext("/", app::handle);
-        server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(8)); server.start();
-        System.out.println("Open http://127.0.0.1:" + server.getAddress().getPort());
+        var executor=new java.util.concurrent.ThreadPoolExecutor(8,8,0,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(64),new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy()); server.setExecutor(executor);
+        Runtime.getRuntime().addShutdownHook(new Thread(()->{server.stop(5);executor.shutdown();})); server.start();
+        System.out.println(deployment.publicMode()?"Public web service listening on port "+server.getAddress().getPort():"Open http://127.0.0.1:"+server.getAddress().getPort());
     }
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             int port = exchange.getLocalAddress().getPort();
             String host = exchange.getRequestHeaders().getFirst("Host");
-            if (!("127.0.0.1:" + port).equals(host) && !("localhost:" + port).equals(host)) {
-                send(exchange, 403, "text/plain", "Open the app at its local address.");
+            if (!deployment.allowsHost(host,port)||exchange.getRequestHeaders().getOrDefault("Host",List.of()).size()!=1) {
+                send(exchange, 403, "text/plain", "This hostname is not configured for the application.");
                 return;
             }
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
+            if(method.equals("GET")&&path.equals("/healthz")){
+                // The server only starts after schema initialization; this lightweight probe
+                // avoids recurring database and AI traffic or revealing configuration.
+                send(exchange,200,"application/json","{\"status\":\"ok\"}");
+                return;
+            }
+            if(method.equals("POST")&&(!deployment.allowsOrigin(host,exchange.getRequestHeaders().getFirst("Origin"),exchange.getRequestHeaders().getFirst("Sec-Fetch-Site"),port)||exchange.getRequestHeaders().getOrDefault("Origin",List.of()).size()>1)){
+                send(exchange,403,"text/plain","Submit requests from this website only.");return;
+            }
+            boolean heavy=false;
             try {
                 if (method.equals("GET") && path.equals("/session")) {
                     sendUser(exchange, store.displayIdentity(currentOwner(exchange)));
@@ -62,6 +86,7 @@ public class WebMain {
                 boolean post = method.equals("POST")
                         && "1".equals(exchange.getRequestHeaders().getFirst("X-Resume-Matcher"));
                 if (post && (path.equals("/login") || path.equals("/register"))) {
+                    if(deployment.publicMode()&&(!loginLimit.take()||(path.equals("/register")&&!registrationLimit.take()))){exchange.getResponseHeaders().set("Retry-After","60");send(exchange,429,"text/plain","Too many sign-in requests. Try again in a minute.");return;}
                     Map<String, String> form = readForm(exchange);
                     String username = localTest ? login.authenticate(form.getOrDefault("username", ""),
                             form.getOrDefault("password", ""), path.equals("/register")) : auth.authenticate(exchange,form.getOrDefault("username",""),form.getOrDefault("password",""),path.equals("/register"));
@@ -98,6 +123,7 @@ public class WebMain {
                         default -> send(exchange, 404, "text/plain", "Page not found.");
                     }
                 } else if (post) {
+                    if(deployment.publicMode()&&HEAVY.contains(path)){if(!heavyRequests.tryAcquire()){exchange.getResponseHeaders().set("Retry-After","15");send(exchange,429,"text/plain","Analysis capacity is busy. Try again shortly.");return;}heavy=true;}
                     switch (path) {
                         case "/extract" -> extract(exchange);
                         case "/ats-file" -> atsFile(owner,exchange);
@@ -126,7 +152,7 @@ public class WebMain {
                         default -> send(exchange, 404, "text/plain", "Page not found.");
                     }
                 } else {
-                    send(exchange, 405, "text/plain", "Use the local app to submit this request.");
+                    send(exchange, 405, "text/plain", "Use the application to submit this request.");
                 }
             } catch (IllegalArgumentException error) {
                 send(exchange, 400, "text/plain", error.getMessage());
@@ -139,7 +165,7 @@ public class WebMain {
             } catch (RuntimeException error) {
                 System.err.println("Unexpected request error: " + error.getClass().getSimpleName());
                 send(exchange, 500, "text/plain", "Something went wrong. Please try again.");
-            }
+            } finally {if(heavy)heavyRequests.release();}
         }
     }
 
@@ -481,6 +507,9 @@ public class WebMain {
         exchange.getResponseHeaders().set("Content-Type", type + "; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponseHeaders().set("Referrer-Policy","no-referrer");
+        exchange.getResponseHeaders().set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+        if(deployment.publicMode())exchange.getResponseHeaders().set("Strict-Transport-Security","max-age=31536000");
         exchange.getResponseHeaders().set("Content-Security-Policy",
                 "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
         exchange.sendResponseHeaders(status, bytes.length);

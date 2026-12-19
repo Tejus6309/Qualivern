@@ -89,6 +89,22 @@ public class CoreTests {
     public static void main(String[] args) throws Exception {
         Path fixtures = Path.of(args[0]);
 
+        var local = DeploymentConfig.from(Map.of(),null);
+        check("Development binds only to loopback",local.bindAddress().equals("127.0.0.1")&&!local.secureCookies()&&local.port()==8080);
+        check("Integration supports ephemeral local port",DeploymentConfig.from(Map.of(),"0").port()==0);
+        check("Development rejects arbitrary Host",!local.allowsHost("example.com",8080)&&local.allowsHost("localhost:8080",8080));
+        var live = DeploymentConfig.from(Map.of("RENDER_EXTERNAL_HOSTNAME","demo.onrender.com","PORT","10000","CAREER_ALLOWED_HOSTS","career.example.com"),null);
+        check("Render binds externally with secure cookies",live.publicMode()&&live.secureCookies()&&live.bindAddress().equals("0.0.0.0")&&live.port()==10000);
+        check("Render accepts configured public hostnames only",live.allowsHost("DEMO.ONRENDER.COM:443",10000)&&live.allowsHost("career.example.com",10000)&&!live.allowsHost("demo.onrender.com.evil.test",10000)&&!live.allowsHost("demo.onrender.com:10000",10000));
+        check("Public POST accepts only same origin",live.allowsOrigin("demo.onrender.com","https://demo.onrender.com","same-origin",10000)&&!live.allowsOrigin("demo.onrender.com","http://demo.onrender.com","same-origin",10000)&&!live.allowsOrigin("demo.onrender.com","https://career.example.com","same-site",10000));
+        check("Cross-site requests denied even without Origin",!live.allowsOrigin("demo.onrender.com",null,"cross-site",10000)&&live.allowsOrigin("demo.onrender.com",null,null,10000));
+        rejects("Public mode requires hostname",IllegalArgumentException.class,()->DeploymentConfig.from(Map.of("CAREER_PUBLIC_MODE","true"),null));
+        rejects("Wildcard hosts rejected",IllegalArgumentException.class,()->DeploymentConfig.from(Map.of("CAREER_PUBLIC_MODE","true","CAREER_ALLOWED_HOSTS","*.example.com"),null));
+        rejects("Public mode requires verified TLS",IllegalArgumentException.class,()->DeploymentConfig.from(Map.of("RENDER_EXTERNAL_HOSTNAME","demo.onrender.com","SUPABASE_DB_SSL_MODE","disable"),null));
+        rejects("Public mode rejects test schema",IllegalArgumentException.class,()->DeploymentConfig.from(Map.of("RENDER_EXTERNAL_HOSTNAME","demo.onrender.com","SUPABASE_DB_SCHEMA","resume_test"),null));
+        var limit = new WindowLimit(2,60);
+        check("Request budget blocks bursts then recovers",limit.takeAt(0)&&limit.takeAt(1)&&!limit.takeAt(2)&&limit.takeAt(60_000_000_000L)&&!limit.takeAt(60_000_000_000L));
+
         check("Skill matching is case insensitive", EXTRACTOR.extractSkills("java JAVA sql").equals(Set.of("Java", "SQL")));
         check("Java and JavaScript are distinct", EXTRACTOR.extractSkills("JavaScript").equals(Set.of("JavaScript")));
         check("C, C++ and C# are distinct", EXTRACTOR.extractSkills("C++ C#").equals(Set.of("C++", "C#")));

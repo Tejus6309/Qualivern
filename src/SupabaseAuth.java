@@ -11,8 +11,8 @@ final class SupabaseAuth {
     private final String url=System.getenv().getOrDefault("SUPABASE_URL","");
     private final String key=System.getenv().getOrDefault("SUPABASE_PUBLISHABLE_KEY","");
     private final String service=System.getenv().getOrDefault("SUPABASE_SERVICE_ROLE_KEY","");
-    private final DatabaseManager store;
-    SupabaseAuth(DatabaseManager store){this.store=store;}
+    private final DatabaseManager store; private final boolean secureCookies;
+    SupabaseAuth(DatabaseManager store,boolean secureCookies){this.store=store;this.secureCookies=secureCookies;}
     private record Response(int status,JsonNode body){}
     private Response request(String method,String path,String token,String apiKey,Object payload){
         if(url.isBlank()||apiKey.isBlank())throw new IllegalArgumentException("Configure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY on the server.");
@@ -78,6 +78,7 @@ final class SupabaseAuth {
         return "";
     }
     private void cookie(HttpExchange exchange,String token,int age){
-        exchange.getResponseHeaders().set("Set-Cookie",COOKIE+"="+token+"; Path=/; Max-Age="+age+"; HttpOnly; SameSite=Strict"+(Boolean.parseBoolean(System.getenv("CAREER_SECURE_COOKIES"))?"; Secure":""));
+        exchange.getResponseHeaders().set("Set-Cookie",COOKIE+"="+token+"; Path=/; Max-Age="+age+"; HttpOnly; SameSite=Strict"+(secureCookies?"; Secure":""));
     }
 }
+

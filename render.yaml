@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: smart-resume-analyzer
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: CAREER_PUBLIC_MODE
+        value: "true"
+      - key: CAREER_SECURE_COOKIES
+        value: "true"
+      - key: SUPABASE_DB_SSL_MODE
+        value: verify-full
+      - key: SUPABASE_DB_PORT
+        value: "5432"
+      - key: SUPABASE_DB_NAME
+        value: postgres
+      - key: SUPABASE_DB_SSL_ROOT_CERT
+        value: /etc/secrets/supabase-ca.crt
+      - key: SUPABASE_DB_HOST
+        sync: false
+      - key: SUPABASE_DB_USER
+        sync: false
+      - key: SUPABASE_DB_PASSWORD
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false

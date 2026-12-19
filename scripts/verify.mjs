@@ -103,6 +103,12 @@ try {
   databaseCreated = true;
   check('PostgreSQL JDBC connection and isolated schema created', true);
   let base = await start();
+  const health = await fetch(base + '/healthz');
+  check('Unauthenticated health probe succeeds', health.status === 200 && (await health.json()).status === 'ok');
+  const invalidHost = await fetch(base + '/healthz', {headers: {Host: 'evil.example'}});
+  check('Unconfigured Host rejected', invalidHost.status === 403);
+  const crossOrigin = await fetch(base + '/login', {method:'POST', headers:{Origin:'https://evil.example','X-Resume-Matcher':'1'}});
+  check('Cross-origin POST rejected', crossOrigin.status === 403);
   let cookie = '';
   async function api(path, form, raw) {
     const headers = { Cookie: cookie, 'X-Resume-Matcher': '1' };
