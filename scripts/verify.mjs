@@ -7,6 +7,7 @@ import { join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { request } from 'node:http';
 import { detectCandidateName, detectJobDetails } from '../web/src/document-details.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -39,6 +40,20 @@ let checks = 0;
 function check(name, condition) {
   assert.ok(condition, name);
   console.log('PASS ' + (++checks) + ' ' + name);
+}
+// Fetch implementations may rewrite Host to the URL's authority. Use Node's
+// HTTP client so the security probe actually sends the intended header.
+function requestStatus(url, options) {
+  return new Promise((resolve, reject) => {
+    const req = request(url, options, response => {
+      response.resume();
+      response.once('end', () => resolve(response.statusCode));
+      response.once('error', reject);
+    });
+    req.setTimeout(15000, () => req.destroy(new Error('HTTP probe timed out')));
+    req.once('error', reject);
+    req.end();
+  });
 }
 async function start() {
   server = spawn(java, ['-cp', cp, 'WebMain', '0', join(root, 'web')], {
@@ -105,10 +120,10 @@ try {
   let base = await start();
   const health = await fetch(base + '/healthz');
   check('Unauthenticated health probe succeeds', health.status === 200 && (await health.json()).status === 'ok');
-  const invalidHost = await fetch(base + '/healthz', {headers: {Host: 'evil.example'}});
-  check('Unconfigured Host rejected', invalidHost.status === 403);
-  const crossOrigin = await fetch(base + '/login', {method:'POST', headers:{Origin:'https://evil.example','X-Resume-Matcher':'1'}});
-  check('Cross-origin POST rejected', crossOrigin.status === 403);
+  const invalidHost = await requestStatus(base + '/healthz', {headers: {Host: 'evil.example'}});
+  check('Unconfigured Host rejected (HTTP ' + invalidHost + ')', invalidHost === 403);
+  const crossOrigin = await requestStatus(base + '/login', {method:'POST', headers:{Origin:'https://evil.example','X-Resume-Matcher':'1'}});
+  check('Cross-origin POST rejected (HTTP ' + crossOrigin + ')', crossOrigin === 403);
   let cookie = '';
   async function api(path, form, raw) {
     const headers = { Cookie: cookie, 'X-Resume-Matcher': '1' };
