@@ -1,0 +1,19 @@
+{
+  "name": "resume-job-matcher",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "test:unit": "node scripts/test-unit.mjs",
+    "test:integration": "npm run build && node scripts/verify.mjs",
+    "test": "npm run test:unit && npm run test:integration"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
