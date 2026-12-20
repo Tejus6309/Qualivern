@@ -6,6 +6,10 @@ main analysis workflow. The previous keyword matcher remains for legacy unit tes
 
 ## Product features
 
+- Responsive public landing page, expandable platform navigation, dedicated
+  sign-in and account creation screens, light/dark themes and branded not-found
+  pages. The editorial portfolio image is served locally; no external image
+  service is required.
 - Save and preview pasted or text-based PDF/DOCX resumes; extract a draft profile
   across any industry and review/edit it before saving. No OCR for scanned files.
 - Import public Greenhouse and Lever postings via their published APIs; save an
@@ -66,7 +70,9 @@ output. No local database required for normal operation.
    data processing/retention terms suit sensitive resume and profile data. AI
    operations intentionally send selected document text to the configured provider.
 5. Run npm run dev and open http://127.0.0.1:8080. Use npm run dev -- 8081
-   if the port is in use. Sign up using an email address; confirm if required.
+   if the port is in use. The public landing page links to sign-in and signup;
+   direct workspace links prompt for sign-in and resume the requested tool after
+   authentication. Sign up using a username and email address; confirm if required.
 
 The app initializes/migrates the private resume_analyzer schema idempotently at
 startup. It uses parameterized queries and owner filtering, foreign keys on the

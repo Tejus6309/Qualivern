@@ -138,6 +138,10 @@ try {
   }
   check('Application module served', (await api('/app.js')).status === 200);
   check('React runtime served', (await api('/react-runtime.js')).status === 200);
+  const hero = await fetch(base + '/qualivern-hero.jpg');
+  check('Public landing photograph served as JPEG without authentication', hero.status === 200 && hero.headers.get('content-type') === 'image/jpeg' && (await hero.arrayBuffer()).byteLength > 1000);
+  const missingPage = await fetch(base + '/nonexistent-page', {headers:{Accept:'text/html'}});
+  check('Unknown browser location serves branded 404 shell', missingPage.status === 404 && (await missingPage.text()).includes('Qualivern'));
   check('Anonymous workspace rejected', (await api('/workspace')).status === 401);
   check('Anonymous username update rejected', (await api('/account-username',{username:'new-name'})).status === 401);
   check('Anonymous ATS access rejected', (await api('/ats-text',{text:'Sample'})).status === 401);

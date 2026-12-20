@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Landing, NotFound, Wordmark } from './PublicExperience.jsx';
+import { landingRoutes, authRoutes, readSiteRoute } from './site-routes.mjs';
 import { detectCandidateName, detectJobDetails } from './document-details.mjs';
 import { displayScore, parseHistory, scoreTone, summarize } from './analytics.mjs';
 import { atsStatus, filterAtsChecks, atsCategories, atsReportText } from './ats-report.mjs';
@@ -69,12 +71,7 @@ function Icon({ name, size = 20, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name] || paths.document}</svg>;
 }
 
-function Brand({ compact = false }) {
-  return <a className="brand" href="#overview" aria-label="Qualivern">
-    <span className="brand-symbol"><Icon name="logo" size={25}/></span>
-    {!compact && <span className="brand-copy"><strong>Qualivern<i>.</i></strong><small>Career intelligence</small></span>}
-  </a>;
-}
+function Brand() { return <Wordmark href="#overview"/>; }
 function Button({ children, icon, variant = 'primary', className = '', ...props }) {
   return <button className={'btn ' + variant + ' ' + className} {...props}>{icon && <Icon name={icon} size={17}/>}<span>{children}</span></button>;
 }
@@ -120,7 +117,7 @@ function ThemeSwitch({ theme, onToggle }) {
 }
 function Shell({ username, page, onLogout, signingOut, children, theme, onToggleTheme }) {
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 900px)').matches);
-  const [desktopOpen, setDesktopOpen] = useState(() => (getPreference('sr-navigation') || (matchMedia('(min-width: 1440px)').matches ? 'open' : 'closed')) === 'open');
+  const [desktopOpen, setDesktopOpen] = useState(() => (getPreference('sr-navigation') || 'closed') === 'open');
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawer = useRef(null), toggle = useRef(null);
   const open = compact ? mobileOpen : desktopOpen;
@@ -170,40 +167,21 @@ function Shell({ username, page, onLogout, signingOut, children, theme, onToggle
       <div className="sidebar-bottom"><button className="nav-link logout-link" onClick={onLogout} disabled={signingOut}><Icon name="logout" size={18}/><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button></div>
     </aside>
     <div className="shell-content" inert={compact && open}>
-      <header className="workspace-bar"><div className="workspace-left"><button ref={toggle} type="button" className="icon-btn drawer-toggle" aria-label={open?'Close navigation':'Open navigation'} title={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-drawer" onClick={toggleNavigation}><Icon name={open?'collapse':'menu'} size={21}/></button><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14}/><strong>{titles[page]}</strong></div></div><div className="workspace-actions"><ThemeSwitch theme={theme} onToggle={onToggleTheme}/><a href="#profile" className="workspace-user" title={username} aria-label={'My profile: '+username}><span className="mini-avatar" aria-hidden="true">{username.slice(0,1).toUpperCase()}</span><span>{username}</span></a></div></header>
+      <header className="workspace-bar"><div className="workspace-left"><button ref={toggle} type="button" className="icon-btn drawer-toggle" aria-label={open?'Close navigation':'Open navigation'} title={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-drawer" onClick={toggleNavigation}><Icon name={open?'collapse':'menu'} size={21}/></button><div className="workspace-wordmark"><Wordmark href="#overview"/></div><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14}/><strong>{titles[page]}</strong></div></div><div className="workspace-actions"><ThemeSwitch theme={theme} onToggle={onToggleTheme}/><a href="#profile" className="workspace-user" title={username} aria-label={'My profile: '+username}><span className="mini-avatar" aria-hidden="true">{username.slice(0,1).toUpperCase()}</span><span>{username}</span></a></div></header>
       <main className="main-content" id="main-content" tabIndex={-1} data-page={page}>{children}</main>
     </div>
   </div>;
 }
 
 function AuthShowcase() {
-  const [demoScore, setDemoScore] = useState(75);
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 900px)').matches) return;
-    setDemoScore(0);
-    let frame, start;
-    const animate = now => {
-      start ??= now;
-      const fraction = Math.min(1, (now-start)/1200);
-      setDemoScore(Math.round(75 * (1-Math.pow(1-fraction,3))));
-      if (fraction < 1) frame = requestAnimationFrame(animate);
-    };
-    frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  return <section className="auth-visual" aria-label="Example of resume analysis">
-    <div className="visual-grid" aria-hidden="true"/><div className="visual-glow" aria-hidden="true"/>
-    <div className="auth-visual-copy"><h1>Turn your experience<br/>into <em>opportunity.</em></h1><p>Understand your resume, find the roles that fit, and take the next step with clarity.</p></div>
-    <div className="auth-showcase"><div className="demo-document" aria-hidden="true"><div className="doc-top"><Icon name="document" size={19}/><span>Resume.pdf</span><Icon name="check" size={15}/></div><div className="doc-paper"><div className="doc-avatar">AM</div><strong>Alex Morgan</strong><small>Software developer</small><div className="doc-rule"/><b>Experience</b><i/><i/><i className="short"/><b>Core skills</b><div className="demo-skill-lines"><span>React</span><span>JavaScript</span><span>Git</span></div><b>Education</b><i/><i className="short"/><div className="doc-scan-line"/></div></div>
-      <div className="auth-demo"><div className="demo-top"><span><Icon name="scan" size={16}/> Qualification match</span><small>Example report</small></div><div className="demo-role"><div><strong>Frontend developer</strong><small>Role compatibility</small></div><span className="demo-status"><Icon name="check" size={13}/> Complete</span></div>
-      <Score value={demoScore}/><div className="demo-data"><div><strong>3</strong><span>Matched skills</span></div><div><strong>1</strong><span>Skill to address</span></div></div><div className="demo-checks"><span><Icon name="check" size={13}/> JavaScript</span><span><Icon name="check" size={13}/> React</span><span><Icon name="check" size={13}/> Git</span><span><Icon name="alert" size={13}/> SQL</span></div>
-      <div className="demo-insight"><span className="demo-insight-icon"><Icon name="target" size={20}/></span><div><strong>Next step identified</strong><small>Build evidence of SQL experience</small></div></div></div>
-    </div>
+  return <section className="auth-visual editorial-auth-visual" aria-label="Qualivern career workspace">
+    <img src="/qualivern-hero.jpg" width="1312" height="1199" alt="" fetchPriority="high"/>
+    <div className="auth-editorial-caption"><div className="auth-visual-copy"><span className="editorial-mark"/> <span>Qualivern</span><h2>Every career<br/>has a next chapter.</h2><p>Give your experience the clarity it deserves.</p></div></div>
   </section>;
 }
 
-function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme }) {
-  const [register, setRegister] = useState(false);
+function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme, mode }) {
+  const register = mode === 'signup';
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -219,7 +197,8 @@ function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme }) {
   const emailError = register && emailTouched && !emailValid ? 'Enter a valid email address.' : '';
   const passwordError = passwordTouched && password.length < 8 ? 'Enter at least 8 characters.' : '';
   const strength = password.length < 8 ? (password ? 1 : 0) : Math.min(4, 2 + Number(password.length >= 12) + Number(/[A-Z]/.test(password)&&/[a-z]/.test(password)&&/[^a-zA-Z]/.test(password)));
-  const switchMode = value => { if(value===register)return; if(value&&loginIdentifier.includes('@'))setEmail(loginIdentifier); if(!value&&username)setLoginIdentifier(username); setRegister(value); setError(null); setVisible(false); setPassword(''); setPasswordTouched(false); setEmailTouched(false); setUsernameTouched(false); onNotice(null); };
+  const switchMode = value => { if(value===register)return; if(value&&loginIdentifier.includes('@'))setEmail(loginIdentifier); if(!value&&username)setLoginIdentifier(username); go(value?'signup':'signin'); setError(null); setVisible(false); setPassword(''); setPasswordTouched(false); setEmailTouched(false); setUsernameTouched(false); onNotice(null); };
+  useEffect(()=>{setError(null);setVisible(false);setPassword('');setPasswordTouched(false);setEmailTouched(false);setUsernameTouched(false);},[register]);
   async function submit(event) {
     event.preventDefault(); if (busy) return;
     setUsernameTouched(true); setEmailTouched(true); setPasswordTouched(true);
@@ -233,9 +212,9 @@ function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme }) {
     finally { setBusy(false); }
   }
   return <div className="auth-shell"><section className="auth-form-side">
-    <div className="auth-top"><Brand/><ThemeSwitch theme={theme} onToggle={onToggleTheme}/></div>
+    <div className="auth-top"><Wordmark/><div className="auth-top-actions"><a className="auth-home-link" href="#home">Back to home <Icon name="arrow" size={15}/></a><ThemeSwitch theme={theme} onToggle={onToggleTheme}/></div></div>
     <div className="auth-form-wrap"><div className="auth-mode" role="group" aria-label="Authentication"><button type="button" className={!register?'active':''} aria-pressed={!register} disabled={busy} onClick={()=>switchMode(false)}>Sign in</button><button type="button" className={register?'active':''} aria-pressed={register} disabled={busy} onClick={()=>switchMode(true)}>Create account</button></div>
-      <div className="auth-form-content" key={register?'register':'login'}><h2>{register ? 'Build your future.' : 'Welcome back.'}</h2><p className="auth-description">{register ? 'Create your account and start making informed career decisions.' : 'Sign in to continue your career journey.'}</p><Notice notice={notice}/>
+      <div className="auth-form-content" key={register?'register':'login'}><h1>{register ? 'Start your next chapter.' : 'Welcome back.'}</h1><p className="auth-description">{register ? 'Create your Qualivern account to get started.' : 'Sign in to your Qualivern workspace.'}</p><Notice notice={notice}/>
       <form className="form-stack" onSubmit={submit}>
         <div className="auth-field"><label htmlFor="username">{register?'Username':'Username or email'}</label><input id="username" name="username" type="text" placeholder={register?'e.g. tejuspathania':'Your username or email'} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={register?32:254} required value={identifier} onChange={e=>register?setUsername(e.target.value):setLoginIdentifier(e.target.value)} onBlur={()=>setUsernameTouched(true)} onInvalid={()=>setUsernameTouched(true)} aria-invalid={!!usernameError} aria-describedby={usernameError?'username-error':register?'username-hint':undefined}/>{usernameError?<small id="username-error" className="field-error">{usernameError}</small>:register&&<small id="username-hint" className="field-hint">Choose a unique username for your Qualivern account.</small>}</div>
         {register&&<div className="auth-field"><label htmlFor="email">Email address</label><input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required value={email} onChange={e=>setEmail(e.target.value)} onBlur={()=>setEmailTouched(true)} onInvalid={()=>setEmailTouched(true)} aria-invalid={!!emailError} aria-describedby={emailError?'email-error':undefined}/>{emailError&&<small id="email-error" className="field-error">{emailError}</small>}</div>}
@@ -243,7 +222,7 @@ function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme }) {
         {register && <div id="password-strength" className={'password-strength strength-'+strength}><div className="strength-bars" aria-hidden="true">{[1,2,3,4].map(n=><span className={n<=strength?'filled':''} key={n}/>)}</div><div className="strength-caption"><span>{['Use at least 8 characters','Too short','Fair strength','Good strength','Strong password'][strength]}</span><span>{strength ? strength+'/4' : ''}</span></div><small className="field-hint">Check your email to confirm your account.</small></div>}
         <Notice notice={error}/><Button type="submit" disabled={busy} className="wide-btn auth-submit" icon={busy ? undefined : 'arrow'}>{busy ? <><span className="spinner"/> Please wait…</> : register ? 'Create account' : 'Sign in'}</Button>
       </form></div>
-    </div><div className="auth-bottom"><Icon name="shield" size={15}/> Secure career workspace</div></section><AuthShowcase/></div>;
+    </div><div className="auth-bottom"><span>Qualivern · Career intelligence</span><Icon name="shield" size={15}/> Secure sign-in</div></section><AuthShowcase/></div>;
 }
 
 function Score({ value, large = false }) {
@@ -537,17 +516,42 @@ function Workspace({ username, request, onLogout, signingOut, notify, theme, onT
 export default function CareerApp({ request = apiRequest }) {
   const [username,setUsername]=useState(null);
   const [theme, onToggleTheme] = useTheme();
-
+  const [route,setRoute]=useState(()=>readSiteRoute(window.location.pathname,window.location.hash,Object.keys(titles)));
   const [notice,setNotice]=useState(null);
   const [signingOut,setSigningOut]=useState(false);
+  const nextPage=useRef('overview');
 
-  useEffect(()=>{const ended=()=>{setUsername('');setNotice({message:'Your session ended. Sign in to continue.'});};window.addEventListener('session-ended',ended);request('/session').then(s=>setUsername(s.username)).catch(e=>{setNotice({error:true,message:e.message});setUsername('');});return()=>window.removeEventListener('session-ended',ended);},[request]);
+  useEffect(()=>{
+    const change=()=>setRoute(readSiteRoute(window.location.pathname,window.location.hash,Object.keys(titles)));
+    window.addEventListener('hashchange',change);
+    window.addEventListener('popstate',change);
+    return()=>{window.removeEventListener('hashchange',change);window.removeEventListener('popstate',change);};
+  },[]);
+  useEffect(()=>{
+    const ended=()=>{setUsername('');setNotice({message:'Your session ended. Sign in to continue.'});};
+    window.addEventListener('session-ended',ended);
+    request('/session').then(s=>setUsername(s.username)).catch(e=>{setNotice({error:true,message:e.message});setUsername('');});
+    return()=>window.removeEventListener('session-ended',ended);
+  },[request]);
   useEffect(()=>{if(!notice || notice.error || !username)return;const timer=setTimeout(()=>setNotice(null),4500);return()=>clearTimeout(timer);},[notice,username]);
-  async function logout(){setSigningOut(true);try{await request('/logout',new URLSearchParams());setUsername('');setNotice(null);}catch(e){setNotice({error:true,message:e.message});}finally{setSigningOut(false);}}
-  function signedIn(name){setNotice(null);setUsername(name);go('overview');}
-  return <div className="app">
-    {username===null?<div className="checking-session"><Brand/><span className="spinner"/><p>Preparing your workspace…</p></div>:username?<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice} theme={theme} onToggleTheme={onToggleTheme} onUsernameChange={setUsername}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>:<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice} theme={theme} onToggleTheme={onToggleTheme}/>}
-  </div>;
+  useEffect(()=>{
+    if(username===null)return;
+    if(!username && titles[route])nextPage.current=route;
+    if(landingRoutes.has(route)||!route)nextPage.current='overview';
+    if(username && authRoutes.has(route) && authRoutes.has(window.location.hash.slice(1)))go('overview');
+    if(!landingRoutes.has(route))window.scrollTo(0,0);
+    document.title=route==='not-found'?'Page not found | Qualivern':titles[route]&&username?titles[route]+' | Qualivern':route==='signin'?'Sign in | Qualivern':route==='signup'?'Create account | Qualivern':'Qualivern — Career intelligence';
+  },[route,username]);
+  async function logout(){setSigningOut(true);try{await request('/logout',new URLSearchParams());setUsername('');setNotice(null);nextPage.current='overview';go('home');}catch(e){setNotice({error:true,message:e.message});}finally{setSigningOut(false);}}
+  function signedIn(name){const target=titles[route]?route:nextPage.current;setNotice(null);setUsername(name);go(target||'overview');}
+  const isLanding=landingRoutes.has(route)||(!route&&!username);
+  let view;
+  if(route==='not-found')view=<NotFound signedIn={!!username} Icon={Icon}/>;
+  else if(username===null)view=<div className="checking-session"><Wordmark/><span className="spinner" role="status" aria-label="Checking session"/></div>;
+  else if(isLanding)view=<Landing signedIn={!!username} route={route||'home'} Icon={Icon} themeSwitch={<ThemeSwitch theme={theme} onToggle={onToggleTheme}/>}/>;
+  else if(!username)view=<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice} theme={theme} onToggleTheme={onToggleTheme} mode={route==='signup'?'signup':'signin'}/>;
+  else view=<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice} theme={theme} onToggleTheme={onToggleTheme} onUsernameChange={setUsername}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>;
+  return <div className="app">{view}</div>;
 }
 
 function EvidenceMatch({match,score,resumeId,request,full}){

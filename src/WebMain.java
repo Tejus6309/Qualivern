@@ -104,7 +104,15 @@ public class WebMain {
                     return;
                 }
                 boolean asset = method.equals("GET")
-                        && List.of("/", "/style.css", "/app.js", "/react-runtime.js").contains(path);
+                        && List.of("/", "/style.css", "/app.js", "/react-runtime.js", "/qualivern-hero.jpg").contains(path);
+                // Only browser document requests receive the branded 404 shell. API routes
+                // keep their existing authentication and response semantics.
+                String accept = exchange.getRequestHeaders().getFirst("Accept");
+                if (method.equals("GET") && !asset && !List.of("/workspace", "/history", "/career").contains(path)
+                        && accept != null && accept.contains("text/html")) {
+                    send(exchange, 404, "text/html", page);
+                    return;
+                }
                 String owner = asset ? "" : currentOwner(exchange);
                 if (!asset && owner.isEmpty()) {
                     send(exchange, 401, "text/plain", "Sign in to use the workspace.");
@@ -117,6 +125,7 @@ public class WebMain {
                                 Files.readString(webDirectory.resolve("style.css")));
                         case "/app.js", "/react-runtime.js" -> send(exchange, 200, "text/javascript",
                                 Files.readString(webDirectory.resolve(path.substring(1))));
+                        case "/qualivern-hero.jpg" -> sendBytes(exchange, 200, "image/jpeg", Files.readAllBytes(webDirectory.resolve("qualivern-hero.jpg")), "public, max-age=86400");
                         case "/workspace" -> send(exchange, 200, "application/json", workspace(owner));
                         case "/history" -> send(exchange, 200, "application/json", json(store.getMatchHistory(owner)));
                         case "/career" -> send(exchange, 200, "application/json", careerRecords(owner,exchange.getRequestURI().getRawQuery()));
@@ -504,9 +513,12 @@ public class WebMain {
     }
 
     private void send(HttpExchange exchange, int status, String type, String content) throws IOException {
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", type + "; charset=utf-8");
-        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        sendBytes(exchange, status, type + "; charset=utf-8", content.getBytes(StandardCharsets.UTF_8), "no-store");
+    }
+
+    private void sendBytes(HttpExchange exchange, int status, String type, byte[] bytes, String cacheControl) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", type);
+        exchange.getResponseHeaders().set("Cache-Control", cacheControl);
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.getResponseHeaders().set("Referrer-Policy","no-referrer");
         exchange.getResponseHeaders().set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
