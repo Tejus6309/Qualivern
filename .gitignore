@@ -11,3 +11,5 @@
 /data/
 *.log
 /Smart-Resume-Analyzer-*.zip
+
+/web/workspace.js

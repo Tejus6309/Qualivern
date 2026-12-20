@@ -913,3 +913,18 @@ body { min-width:0; }
 @media(max-width:360px){.site-navbar-inner{padding-inline:11px;gap:5px}.site-navbar-inner>.editorial-wordmark{font-size:24px}.site-navbar-actions{gap:5px}.site-mobile-user .mini-avatar{width:25px;height:25px}.site-username{font-size:11px;max-width:21vw}.site-mobile-toggle{width:42px;height:42px}.auth-single .auth-form-side{padding-inline:16px}.auth-single .auth-top .editorial-wordmark{font-size:25px}.auth-single .auth-form-wrap h1{font-size:32px}}
 @media(prefers-reduced-motion:reduce){.site-nav-backdrop{animation:none!important}.site-mega,.site-mobile-menu,.site-account-panel,.site-menu-trigger svg,.site-account-trigger>svg,.mobile-nav-row svg{transition:none!important}}
 @media(min-width:901px){.site-mobile-menu{display:none}}
+
+/* Keep controls usable while the keyboard or a device cutout reduces space. */
+:root{scroll-padding-block:88px 24px}
+.auth-single .auth-bottom,.site-mobile-inner{padding-bottom:env(safe-area-inset-bottom,0px)}
+.auth-single .password-field .icon-btn{width:44px;height:44px}
+.auth-field input,.form-stack textarea{scroll-margin-block:18px}
+.checking-session{padding:24px;text-align:center}
+.checking-session a{text-decoration:underline;text-underline-offset:4px}
+:root .hero-type,:root .hero-copy,:root .hero-photo{animation:none}
+@media(pointer:coarse){
+  .form-stack input:not([type=checkbox]):not([type=file]),.form-stack textarea,.form-stack select,.search-field input{font-size:16px}
+  .btn,.site-mobile-toggle,.site-sign-in,.auth-mode button{min-height:44px}
+  .site-mobile-toggle{min-width:44px}
+}
+@media(prefers-reduced-motion:reduce){html:focus-within,html{scroll-behavior:auto!important}}

@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends fontconfig font
 WORKDIR /app
 COPY --from=backend /build/classes/ classes/
 COPY --from=backend /build/lib/ lib/
-COPY --from=frontend /build/web/index.html /build/web/style.css /build/web/app.js /build/web/react-runtime.js /build/web/qualivern-hero.jpg web/
+COPY --from=frontend /build/web/index.html /build/web/style.css /build/web/app.js /build/web/workspace.js /build/web/react-runtime.js /build/web/qualivern-hero.jpg web/
 USER 1000:1000
 ENV HOME=/home/career PORT=10000 JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=55.0 -XX:InitialRAMPercentage=10.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -Duser.home=/home/career -Dfile.encoding=UTF-8"
 EXPOSE 10000

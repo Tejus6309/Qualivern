@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 public class DatabaseManager {
@@ -164,6 +165,7 @@ public class DatabaseManager {
                         PRIMARY KEY(owner, kind, record_key)
                     )
                     """);
+            statement.executeUpdate("CREATE INDEX IF NOT EXISTS career_recent_idx ON career_records(owner, kind, updated_at DESC)");
             statement.executeUpdate("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS source_url TEXT NOT NULL DEFAULT ''");
             statement.executeUpdate("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT ''");
             statement.executeUpdate("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS employment_type TEXT NOT NULL DEFAULT ''");
@@ -252,7 +254,11 @@ public class DatabaseManager {
     }
 
     public void insertJob(String owner, Job job) throws SQLException {
-        String sql = "INSERT INTO jobs (owner, title, company, description, required_skills) VALUES (?, ?, ?, ?, ?)";
+        insertJob(owner,job,"","","");
+    }
+
+    void insertJob(String owner, Job job, String url, String location, String type) throws SQLException {
+        String sql = "INSERT INTO jobs (owner,title,company,description,required_skills,source_url,location,employment_type) VALUES (?,?,?,?,?,?,?,?)";
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             statement.setString(1, owner);
@@ -260,6 +266,9 @@ public class DatabaseManager {
             statement.setString(3, job.getCompanyName());
             statement.setString(4, job.getJobDescription());
             statement.setString(5, encodeSkills(job.getRequiredSkills()));
+            statement.setString(6, url);
+            statement.setString(7, location);
+            statement.setString(8, type);
             statement.executeUpdate();
             try (ResultSet rows = statement.getGeneratedKeys()) {
                 if (!rows.next()) throw new SQLException("The saved job ID could not be read.");
@@ -460,11 +469,36 @@ public class DatabaseManager {
         }
         return result;
     }
-    void updateJobMetadata(String owner,int id,String url,String location,String type) throws SQLException {
-        try(Connection c=connect();PreparedStatement p=c.prepareStatement("UPDATE jobs SET source_url=?,location=?,employment_type=? WHERE owner=? AND id=?")){
-            p.setString(1,url);p.setString(2,location);p.setString(3,type);p.setString(4,owner);p.setInt(5,id);p.executeUpdate();
+    // The workspace selectors need labels and metadata only. Keep document bodies out of this query.
+    Map<String,Object> workspaceSummary(String owner) throws SQLException {
+        String sql = """
+            SELECT 0 AS kind, id, candidate_name AS label, NULL AS company,
+                   NULL AS source_url, NULL AS location, NULL AS employment_type
+              FROM resumes WHERE owner = ?
+            UNION ALL
+            SELECT 1, id, title, company, source_url, location, employment_type
+              FROM jobs WHERE owner = ?
+            ORDER BY kind, id
+            """;
+        var resumes = new ArrayList<Map<String,Object>>();
+        var jobs = new ArrayList<Map<String,Object>>();
+        try (Connection c = connect(); PreparedStatement query = c.prepareStatement(sql)) {
+            query.setString(1, owner);
+            query.setString(2, owner);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    int id = rows.getInt("id");
+                    String label = rows.getString("label");
+                    if (rows.getInt("kind")==0) resumes.add(Map.of("id",id,"name",label));
+                    else jobs.add(Map.of("id",id,"title",label,"company",rows.getString("company"),
+                        "url",rows.getString("source_url"),"location",rows.getString("location"),
+                        "employmentType",rows.getString("employment_type")));
+                }
+            }
         }
+        return Map.of("resumes",resumes,"jobs",jobs);
     }
+
     java.util.Map<String,String> jobMetadata(String owner,int id) throws SQLException {
         try(Connection c=connect();PreparedStatement p=c.prepareStatement("SELECT source_url,location,employment_type FROM jobs WHERE owner=? AND id=?")){
             p.setString(1,owner);p.setInt(2,id);

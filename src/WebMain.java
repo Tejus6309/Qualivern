@@ -104,7 +104,7 @@ public class WebMain {
                     return;
                 }
                 boolean asset = method.equals("GET")
-                        && List.of("/", "/style.css", "/app.js", "/react-runtime.js", "/qualivern-hero.jpg").contains(path);
+                        && List.of("/", "/style.css", "/app.js", "/workspace.js", "/react-runtime.js", "/qualivern-hero.jpg").contains(path);
                 // Only browser document requests receive the branded 404 shell. API routes
                 // keep their existing authentication and response semantics.
                 String accept = exchange.getRequestHeaders().getFirst("Accept");
@@ -121,12 +121,9 @@ public class WebMain {
                 if (method.equals("GET")) {
                     switch (path) {
                         case "/" -> send(exchange, 200, "text/html", page);
-                        case "/style.css" -> send(exchange, 200, "text/css",
-                                Files.readString(webDirectory.resolve("style.css")));
-                        case "/app.js", "/react-runtime.js" -> send(exchange, 200, "text/javascript",
-                                Files.readString(webDirectory.resolve(path.substring(1))));
-                        case "/qualivern-hero.jpg" -> sendBytes(exchange, 200, "image/jpeg", Files.readAllBytes(webDirectory.resolve("qualivern-hero.jpg")), "public, max-age=86400");
-                        case "/workspace" -> send(exchange, 200, "application/json", workspace(owner));
+                        case "/style.css", "/app.js", "/workspace.js", "/react-runtime.js", "/qualivern-hero.jpg" ->
+                            serveAsset(exchange, path);
+                        case "/workspace" -> send(exchange, 200, "application/json", json(store.workspaceSummary(owner)));
                         case "/history" -> send(exchange, 200, "application/json", json(store.getMatchHistory(owner)));
                         case "/career" -> send(exchange, 200, "application/json", careerRecords(owner,exchange.getRequestURI().getRawQuery()));
                         default -> send(exchange, 404, "text/plain", "Page not found.");
@@ -182,18 +179,6 @@ public class WebMain {
     private String currentOwner(HttpExchange exchange) throws SQLException { return localTest ? login.currentUser(exchange) : auth.current(exchange); }
     private void sendUser(HttpExchange exchange, String username) throws IOException {
         send(exchange, 200, "application/json", json(Map.of("username", username)));
-    }
-
-    private String workspace(String owner) throws SQLException {
-        var resumes = new ArrayList<Map<String, Object>>();
-        for (Resume resume : store.getResumes(owner, extractor)) {
-            resumes.add(Map.of("id", resume.getResumeId(), "name", resume.getCandidateName()));
-        }
-        var jobs = new ArrayList<Map<String, Object>>();
-        for (Job job : store.getJobs(owner)) {
-            var item = new HashMap<String,Object>(store.jobMetadata(owner,job.getJobId())); item.put("id",job.getJobId());item.put("title",job.getJobTitle());item.put("company",job.getCompanyName());jobs.add(item);
-        }
-        return json(Map.of("resumes", resumes, "jobs", jobs));
     }
 
     private void extract(HttpExchange exchange) throws IOException {
@@ -257,16 +242,15 @@ public class WebMain {
         String location = form.getOrDefault("location","").strip(), type = form.getOrDefault("employmentType","").strip();
         if(location.length()>200 || type.length()>100) throw new IllegalArgumentException("Location or employment type is too long.");
         Job job = new Job(0,title,company,description,new java.util.HashSet<>());
-        store.insertJob(owner,job);
-        store.updateJobMetadata(owner,job.getJobId(),url,location,type);
+        store.insertJob(owner,job,url,location,type);
     }
 
     private String match(String owner, Map<String, String> form) throws SQLException {
-        ArrayList<Job> jobs = store.getJobs(owner);
-        if (jobs.isEmpty()) {
+        String jobId = form.getOrDefault("job", "");
+        List<Job> jobs = jobId.isEmpty() && !form.containsKey("jobIds") ? store.getJobs(owner) : List.of();
+        if (jobs.isEmpty() && jobId.isEmpty() && !form.containsKey("jobIds")) {
             throw new IllegalArgumentException("Add a job before comparing your resume.");
         }
-        String jobId = form.getOrDefault("job", "");
         Job selectedJob = null;
         if (!jobId.isEmpty()) {
             selectedJob = store.findJob(owner, savedId(jobId));
@@ -512,6 +496,50 @@ public class WebMain {
         return quoted.append('"').toString();
     }
 
+    // Only paths from the public asset allowlist reach this cache.
+    private record Asset(long modified, long size, byte[] raw, byte[] compressed, String tag) {}
+    private final java.util.Map<String, Asset> assets = new java.util.HashMap<>();
+
+    private synchronized Asset loadAsset(String path) throws IOException {
+        Path file = webDirectory.resolve(path.substring(1));
+        Asset previous = assets.get(path);
+        if (previous != null && deployment.publicMode()) return previous;
+        long modified = Files.getLastModifiedTime(file).toMillis();
+        long size = Files.size(file);
+        if (previous != null && previous.modified()==modified && previous.size()==size) return previous;
+        byte[] raw = Files.readAllBytes(file);
+        byte[] compressed = null;
+        if (!path.endsWith(".jpg")) {
+            var buffer = new java.io.ByteArrayOutputStream();
+            try (var gzip = new java.util.zip.GZIPOutputStream(buffer)) { gzip.write(raw); }
+            compressed = buffer.toByteArray();
+        }
+        var crc = new java.util.zip.CRC32();
+        crc.update(raw);
+        Asset asset = new Asset(modified,size,raw,compressed,"W/\"" + crc.getValue() + "-" + size + "\"");
+        assets.put(path, asset);
+        return asset;
+    }
+
+    private void serveAsset(HttpExchange exchange, String path) throws IOException {
+        Asset asset = loadAsset(path);
+        var headers = exchange.getResponseHeaders();
+        headers.set("ETag",asset.tag());
+        headers.set("Vary","Accept-Encoding");
+        String cache = "public, no-cache";
+        if (asset.tag().equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
+            headers.set("Cache-Control",cache);
+            exchange.sendResponseHeaders(304,-1);
+            return;
+        }
+        String encoding = exchange.getRequestHeaders().getFirst("Accept-Encoding");
+        boolean gzip = asset.compressed()!=null && encoding!=null &&
+            java.util.Arrays.stream(encoding.split(",")).anyMatch(token -> token.trim().equalsIgnoreCase("gzip"));
+        if (gzip) headers.set("Content-Encoding","gzip");
+        String type = path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".css") ? "text/css" : "text/javascript";
+        sendBytes(exchange,200,type,gzip ? asset.compressed() : asset.raw(),cache);
+    }
+
     private void send(HttpExchange exchange, int status, String type, String content) throws IOException {
         sendBytes(exchange, status, type + "; charset=utf-8", content.getBytes(StandardCharsets.UTF_8), "no-store");
     }
@@ -524,7 +552,8 @@ public class WebMain {
         exchange.getResponseHeaders().set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
         if(deployment.publicMode())exchange.getResponseHeaders().set("Strict-Transport-Security","max-age=31536000");
         exchange.getResponseHeaders().set("Content-Security-Policy",
-                "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+                "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        if (!type.startsWith("text/html")) exchange.getResponseHeaders().set("X-Robots-Tag","noindex");
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
     }

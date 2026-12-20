@@ -9,7 +9,7 @@ export async function buildReactRuntime() {
     ...browserModule,
     stdin: {
       contents: [
-        "export { useEffect, useRef, useState } from 'react';",
+        "export { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';",
         "export { createRoot } from 'react-dom/client';",
         "export { Fragment, jsx, jsxs } from 'react/jsx-runtime';",
       ].join('\n'),
@@ -22,12 +22,13 @@ export async function buildReactRuntime() {
 
 const app = {
   ...browserModule,
-  entryPoints: ['web/src/main.jsx'],
-  outfile: 'web/app.js',
+  entryPoints: {app:'web/src/main.jsx',workspace:'web/src/Workspace.jsx'},
+  outdir: 'web',
   jsx: 'automatic',
   plugins: [{
     name: 'local-react-runtime',
     setup(builder) {
+      builder.onResolve({filter:/^\.\/Workspace\.jsx$/},()=>({path:'./workspace.js',external:true}));
       builder.onResolve({ filter: /^(react|react-dom\/client|react\/jsx-runtime)$/ }, () => ({
         path: './react-runtime.js',
         external: true,
@@ -42,5 +43,5 @@ export function watchableApp() {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   await buildReactRuntime();
-  await build(app);
+  await build({...app,minify:true});
 }

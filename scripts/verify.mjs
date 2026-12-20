@@ -137,6 +137,7 @@ try {
     return { status: response.status, text, data: response.headers.get('content-type')?.startsWith('application/json') ? JSON.parse(text) : null };
   }
   check('Application module served', (await api('/app.js')).status === 200);
+  check('Lazy workspace module served', (await api('/workspace.js')).status === 200);
   check('React runtime served', (await api('/react-runtime.js')).status === 200);
   const hero = await fetch(base + '/qualivern-hero.jpg');
   check('Public landing photograph served as JPEG without authentication', hero.status === 200 && hero.headers.get('content-type') === 'image/jpeg' && (await hero.arrayBuffer()).byteLength > 1000);
