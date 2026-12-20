@@ -140,6 +140,8 @@ public class DatabaseManager {
             statement.executeUpdate("ALTER TABLE users ALTER COLUMN salt DROP NOT NULL");
             statement.executeUpdate("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL");
             statement.executeUpdate("ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT");
+            statement.executeUpdate("ALTER TABLE users ADD COLUMN IF NOT EXISTS handle VARCHAR(32) COLLATE \"C\"");
+            statement.executeUpdate("CREATE UNIQUE INDEX IF NOT EXISTS users_handle_unique_idx ON users(handle) WHERE handle IS NOT NULL");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS resumes_owner_idx ON resumes(owner)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS history_owner_idx ON match_history(owner, id DESC)");
@@ -483,11 +485,68 @@ public class DatabaseManager {
             p.setString(1,id);p.setString(2,email);if(p.executeUpdate()!=1)throw new SQLException("Supabase identity conflicts with a legacy account.");
         }
     }
+    record AuthIdentity(String owner, String email) {}
+
+    AuthIdentity findAuthIdentity(String handle) throws SQLException {
+        try (Connection c=connect(); PreparedStatement p=c.prepareStatement("SELECT username,email FROM users WHERE handle=? AND email IS NOT NULL AND password_hash IS NULL")) {
+            p.setString(1,handle);
+            try (ResultSet r=p.executeQuery()) { return r.next() ? new AuthIdentity(r.getString(1),r.getString(2)) : null; }
+        }
+    }
+
+    String storedHandle(String owner) throws SQLException {
+        try (Connection c=connect(); PreparedStatement p=c.prepareStatement("SELECT handle FROM users WHERE username=?")) {
+            p.setString(1,owner);
+            try (ResultSet r=p.executeQuery()) { return r.next() ? java.util.Objects.toString(r.getString(1), "") : ""; }
+        }
+    }
+
+    // The unique index, not a preliminary availability check, resolves concurrent claims.
+    boolean claimHandle(String owner, String handle) throws SQLException {
+        try (Connection c=connect(); PreparedStatement p=c.prepareStatement("UPDATE users SET handle=? WHERE username=? AND handle IS NULL AND email IS NOT NULL AND password_hash IS NULL")) {
+            p.setString(1,Usernames.normalize(handle)); p.setString(2,owner);
+            return p.executeUpdate()==1;
+        } catch (SQLException e) { if ("23505".equals(e.getSQLState())) return false; throw e; }
+    }
+
+    String ensureHandle(String owner, String email, String requested) throws SQLException {
+        String existing=storedHandle(owner);
+        if(!existing.isEmpty())return existing;
+        String base=Usernames.fromEmail(email,owner), preferred=Usernames.preferred(requested);
+        List<String> candidates=new ArrayList<>();
+        if(!preferred.isEmpty())candidates.add(preferred);
+        candidates.add(base);
+        candidates.add(Usernames.withSuffix(base,owner.substring(0,Math.min(8,owner.length()))));
+        for(int i=0;i<12;i++)candidates.add(Usernames.withSuffix(base,java.util.UUID.randomUUID().toString().substring(0,8)));
+        for(String candidate:candidates) {
+            if(claimHandle(owner,candidate))return candidate;
+            existing=storedHandle(owner); if(!existing.isEmpty())return existing;
+        }
+        throw new SQLException("Could not assign a unique username.");
+    }
+
+    String changeHandle(String owner, String requested) throws SQLException {
+        String handle=Usernames.normalize(requested);
+        try (Connection c=connect(); PreparedStatement p=c.prepareStatement("UPDATE users SET handle=? WHERE username=? AND email IS NOT NULL AND password_hash IS NULL")) {
+            p.setString(1,handle);p.setString(2,owner);
+            if(p.executeUpdate()!=1)throw new IllegalArgumentException("Username changes require a Supabase account.");
+            return handle;
+        } catch(SQLException e) {
+            if("23505".equals(e.getSQLState()))throw new IllegalArgumentException("That username is already taken. Choose another.");
+            throw e;
+        }
+    }
     String displayIdentity(String owner) throws SQLException {
         if(owner.isEmpty())return "";
-        try(Connection c=connect();PreparedStatement p=c.prepareStatement("SELECT COALESCE(email,username) FROM users WHERE username=?")){
-            p.setString(1,owner);try(ResultSet r=p.executeQuery()){return r.next()?r.getString(1):"";}
+        String email,handle;
+        try(Connection c=connect();PreparedStatement p=c.prepareStatement("SELECT email,handle FROM users WHERE username=?")){
+            p.setString(1,owner);try(ResultSet r=p.executeQuery()){
+                if(!r.next())return "";
+                email=r.getString(1);handle=r.getString(2);
+            }
         }
+        if(email==null||email.isBlank())return owner; // Legacy local test identity.
+        return handle==null||handle.isBlank()?ensureHandle(owner,email,""):handle;
     }
     void deleteIdentity(String owner) throws SQLException {
         deleteCareerData(owner);

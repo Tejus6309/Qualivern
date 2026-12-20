@@ -35,6 +35,23 @@ public class DatabaseTestSetup {
                         System.out.println(result.getBoolean(1));
                     }
                 }
+                case "usernames" -> {
+                    DatabaseManager store=new DatabaseManager();
+                    String first=java.util.UUID.randomUUID().toString().replace("-",""), second=java.util.UUID.randomUUID().toString().replace("-","");
+                    try {
+                        store.ensureAuthIdentity(first,"qualivern-test@example.com");
+                        store.ensureAuthIdentity(second,"qualivern-test@example.net");
+                        if(!store.claimHandle(first,"Test.Qualivern"))throw new AssertionError("Initial username claim failed");
+                        if(store.claimHandle(second,"test.qualivern"))throw new AssertionError("Duplicate username was accepted");
+                        if(!store.displayIdentity(first).equals("test.qualivern"))throw new AssertionError("Session display leaked email");
+                        if(!store.displayIdentity(second).equals("qualivern-test"))throw new AssertionError("Existing account fallback failed");
+                        if(!store.findAuthIdentity("test.qualivern").owner().equals(first))throw new AssertionError("Username resolved the wrong owner");
+                        try{store.changeHandle(second,"TEST.QUALIVERN");throw new AssertionError("Duplicate username update accepted");}catch(IllegalArgumentException expected){}
+                        store.changeHandle(first,"new.qualivern");
+                        if(store.findAuthIdentity("test.qualivern")!=null||!store.findAuthIdentity("new.qualivern").owner().equals(first))throw new AssertionError("Username change did not preserve owner");
+                        System.out.println("true");
+                    } finally {store.deleteIdentity(first);store.deleteIdentity(second);}
+                }
                 default -> throw new IllegalArgumentException("Unknown test command.");
             }
         }

@@ -32,18 +32,49 @@ final class SupabaseAuth {
         }catch(IOException e){throw new IllegalArgumentException("Supabase authentication is unavailable. Try again.");}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalArgumentException("Authentication interrupted.");}
     }
-    String authenticate(HttpExchange exchange,String email,String password,boolean register)throws java.sql.SQLException{
-        email=email.strip();
+    String authenticate(HttpExchange exchange,String identifier,String signupEmail,String password,boolean register)throws java.sql.SQLException{
+        String requested="", email=identifier.strip();
+        DatabaseManager.AuthIdentity lookup=null;
+        if(register){
+            requested=Usernames.normalize(identifier);
+            email=signupEmail.strip();
+            if(store.findAuthIdentity(requested)!=null)throw new IllegalArgumentException("That username is already taken. Choose another.");
+        }else if(!email.contains("@")){
+            String handle=Usernames.preferred(email);
+            if(handle.isEmpty()||(lookup=store.findAuthIdentity(handle))==null)return "";
+            email=lookup.email();
+        }
         if(email.length()>254||!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new IllegalArgumentException("Enter a valid email address.");
         if(password.length()<8||password.length()>128||password.isBlank())throw new IllegalArgumentException("Use a password with 8 to 128 characters.");
-        Response response=request("POST",register?"signup":"token?grant_type=password","",key,Map.of("email",email,"password",password));
+        Map<String,Object> payload=new HashMap<>();payload.put("email",email);payload.put("password",password);
+        if(register)payload.put("data",Map.of("qualivern_username",requested));
+        Response response=request("POST",register?"signup":"token?grant_type=password","",key,payload);
         if(response.status==429)throw new IllegalArgumentException("Too many authentication attempts. Wait before retrying.");
         if(response.status>=400){if(register)throw new IllegalArgumentException("Could not create account. Check the email, password and Supabase Auth settings.");return "";}
         String token=response.body.path("access_token").asText();
-        if(token.isBlank())throw new IllegalArgumentException("Check your email to confirm your account, then sign in.");
+        if(token.isBlank()){
+            if(!register)return "";
+            // A confirmed duplicate signup may return an obfuscated user. Reserve a name only
+            // for an actual provider identity with matching signup metadata and an identity entry.
+            JsonNode pending=response.body.hasNonNull("user")?response.body.path("user"):response.body;
+            JsonNode identities=pending.path("identities");
+            if(identities.isArray()&&!identities.isEmpty()&&pending.path("email").asText().equalsIgnoreCase(email)
+                    &&requested.equals(Usernames.preferred(pending.path("user_metadata").path("qualivern_username").asText()))){
+                String candidateOwner=owner(pending);
+                store.ensureAuthIdentity(candidateOwner,pending.path("email").asText());
+                store.claimHandle(candidateOwner,requested);
+            }
+            throw new IllegalArgumentException("Check your email to confirm your account, then sign in with your username or email. If your username does not work yet, sign in with your email first.");
+        }
         if(!token.matches("[A-Za-z0-9_.-]{20,3800}"))throw new IllegalArgumentException("Invalid authentication token.");
         JsonNode user=response.body.path("user");String owner=owner(user);
-        store.ensureAuthIdentity(owner,user.path("email").asText(email));
+        // A username is only an email lookup. The authenticated Supabase identity must be
+        // the exact owner associated with that name before a session can be created.
+        if(lookup!=null&&!lookup.owner().equals(owner))return "";
+        String verifiedEmail=user.path("email").asText(email);
+        store.ensureAuthIdentity(owner,verifiedEmail);
+        String preferred=register?requested:user.path("user_metadata").path("qualivern_username").asText("");
+        store.ensureHandle(owner,verifiedEmail,preferred);
         int expires=Math.max(1,Math.min(response.body.path("expires_in").asInt(3600),3600));
         cookie(exchange,token,expires);
         return owner;

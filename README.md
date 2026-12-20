@@ -1,4 +1,4 @@
-# Smart Resume Analyzer — career intelligence workspace
+# Qualivern — career intelligence workspace
 
 A Java 17 / React career workspace for evidence-based resume analysis, actual job
 listings, and application planning. No predefined skill vocabulary is used by the
@@ -22,7 +22,7 @@ main analysis workflow. The previous keyword matcher remains for legacy unit tes
 - Track saved, preparing, applied, interview, offer, rejected and withdrawn stages,
   dates, follow-ups, notes and selected resume versions. Dates are displayed in the
   tracker; notifications are not automatically sent.
-- Supabase email/password authentication, private PostgreSQL storage, and data
+- Supabase username/email and password authentication, private PostgreSQL storage, and data
   deletion. Account deletion additionally requires a server-side service-role key.
 
 ## Setup
@@ -33,9 +33,15 @@ output. No local database required for normal operation.
 
 1. Run npm ci.
 2. In your Supabase project, enable email/password Auth and set your confirmation
-   redirect/site URL appropriately. The application uses email/password with
+   redirect/site URL appropriately. The application uses username or email/password sign-in with
    server-side token validation; access sessions are limited to at most one
    hour and users sign in again when they expire.
+   Signup requires a unique username and email address. Confirm the email, then
+   sign in with the username or email. Older accounts receive a username derived
+   from their email address on their next sign-in or session refresh, with a
+   unique suffix if needed. Settings lets users change their username without
+   changing their email or ownership of career data. If a new username is not
+   available immediately after email confirmation, sign in with email first.
 3. In Supabase **Connect**, copy the session pooler host, user, port and database
    name (direct connection works if your network supports it). Download the root
    certificate from Database settings. See

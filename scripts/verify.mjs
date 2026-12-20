@@ -120,6 +120,7 @@ try {
   let base = await start();
   const health = await fetch(base + '/healthz');
   check('Unauthenticated health probe succeeds', health.status === 200 && (await health.json()).status === 'ok');
+  check('Unique usernames, legacy fallback, and username changes preserve the authenticated owner', databaseSetup('usernames') === 'true');
   const invalidHost = await requestStatus(base + '/healthz', {headers: {Host: 'evil.example'}});
   check('Unconfigured Host rejected (HTTP ' + invalidHost + ')', invalidHost === 403);
   const crossOrigin = await requestStatus(base + '/login', {method:'POST', headers:{Origin:'https://evil.example','X-Resume-Matcher':'1'}});
@@ -138,6 +139,7 @@ try {
   check('Application module served', (await api('/app.js')).status === 200);
   check('React runtime served', (await api('/react-runtime.js')).status === 200);
   check('Anonymous workspace rejected', (await api('/workspace')).status === 401);
+  check('Anonymous username update rejected', (await api('/account-username',{username:'new-name'})).status === 401);
   check('Anonymous ATS access rejected', (await api('/ats-text',{text:'Sample'})).status === 401);
   check('Anonymous job submission rejected', (await api('/jobs', { title: 'Unauthorized', company: 'Demo', description: 'Java' })).status === 401);
   check('Short password rejected', (await api('/register', { username: 'tester', password: 'short' })).status === 400);

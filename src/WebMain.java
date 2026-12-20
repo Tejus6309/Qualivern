@@ -89,9 +89,9 @@ public class WebMain {
                     if(deployment.publicMode()&&(!loginLimit.take()||(path.equals("/register")&&!registrationLimit.take()))){exchange.getResponseHeaders().set("Retry-After","60");send(exchange,429,"text/plain","Too many sign-in requests. Try again in a minute.");return;}
                     Map<String, String> form = readForm(exchange);
                     String username = localTest ? login.authenticate(form.getOrDefault("username", ""),
-                            form.getOrDefault("password", ""), path.equals("/register")) : auth.authenticate(exchange,form.getOrDefault("username",""),form.getOrDefault("password",""),path.equals("/register"));
+                            form.getOrDefault("password", ""), path.equals("/register")) : auth.authenticate(exchange,form.getOrDefault("username",""),form.getOrDefault("email",""),form.getOrDefault("password",""),path.equals("/register"));
                     if (username.isEmpty()) {
-                        send(exchange, 401, "text/plain", "Email or password is incorrect.");
+                        send(exchange, 401, "text/plain", "Username, email or password is incorrect.");
                     } else {
                         if(localTest) login.signIn(exchange, username);
                         sendUser(exchange, store.displayIdentity(username));
@@ -135,6 +135,7 @@ public class WebMain {
                         case "/career-advice" -> send(exchange, 200, "application/json", careerAdvice(owner,readForm(exchange)));
                         case "/career-application" -> send(exchange, 200, "application/json", careerApplication(owner,readForm(exchange)));
                         case "/career-version" -> send(exchange, 200, "application/json", careerVersion(owner,readForm(exchange)));
+                        case "/account-username" -> sendUser(exchange,store.changeHandle(owner,required(readForm(exchange),"username","Username",32)));
                         case "/career-account-delete" -> {
                             if(!required(readForm(exchange),"confirmation","Confirmation",20).equals("DELETE")) throw new IllegalArgumentException("Type DELETE to confirm."); if(localTest || !auth.canDelete()) throw new IllegalArgumentException("Account deletion requires the server-side SUPABASE_SERVICE_ROLE_KEY."); store.deleteCareerData(owner); auth.deleteAccount(owner); store.deleteIdentity(owner); sendUser(exchange,"");
                         }

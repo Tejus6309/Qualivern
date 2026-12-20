@@ -89,6 +89,13 @@ public class CoreTests {
     public static void main(String[] args) throws Exception {
         Path fixtures = Path.of(args[0]);
 
+        check("Usernames are normalized case-insensitively", Usernames.normalize("  Tejus.Pathania ").equals("tejus.pathania"));
+        rejects("Email cannot be claimed as a username",IllegalArgumentException.class,()->Usernames.normalize("tejus@example.com"));
+        rejects("Username rejects invalid characters",IllegalArgumentException.class,()->Usernames.normalize("hello world"));
+        rejects("Username must have at least three characters",IllegalArgumentException.class,()->Usernames.normalize("ab"));
+        check("Existing accounts receive an email-local-part username",Usernames.fromEmail("TejusPathania630@example.com","00000000000000000000000000000001").equals("tejuspathania630"));
+        check("Collision suffix stays within username length limit",Usernames.withSuffix("a".repeat(32),"12345678").length()==32);
+
         var local = DeploymentConfig.from(Map.of(),null);
         check("Development binds only to loopback",local.bindAddress().equals("127.0.0.1")&&!local.secureCookies()&&local.port()==8080);
         check("Integration supports ephemeral local port",DeploymentConfig.from(Map.of(),"0").port()==0);

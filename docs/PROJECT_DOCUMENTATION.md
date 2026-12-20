@@ -1,4 +1,4 @@
-# Smart Resume Analyzer — technical documentation
+# Qualivern — technical documentation
 
 ## Objective and scope
 

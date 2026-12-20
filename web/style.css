@@ -1,4 +1,4 @@
-/* SmartResume · career intelligence design system */
+/* Qualivern · career intelligence design system */
 :root {
   font-family: Inter, Geist, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
@@ -699,3 +699,13 @@ body { min-width:0; }
 .profile-summary-section[open] >div p{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .profile-summary-section[open] >div strong{overflow-wrap:anywhere}
 .demo-insight{position:static;margin-top:13px;padding:10px 11px;box-shadow:none;width:100%;border-radius:9px}.demo-insight>div{min-width:0}.auth-visual{padding-block:clamp(28px,4.4vw,70px)}
+
+/* Qualivern account identity */
+.workspace-user{max-width:310px}
+.workspace-user>span:last-child{font-weight:650}
+@media(max-width:600px){
+ .workspace-left{flex:1;min-width:0}
+ .workspace-user{max-width:135px;gap:6px}
+ .workspace-user>span:last-child{display:block;max-width:19vw;font-size:11px}
+}
+@media(max-width:360px){.workspace-user>span:last-child{display:none}}

@@ -1,4 +1,4 @@
-# Deploy Smart Resume Analyzer to Render
+# Deploy Qualivern to Render
 
 The application is one Docker web service: React static files and the Java 17 API share an HTTPS origin, with Supabase PostgreSQL and Supabase Auth. No separate Vercel frontend or database container is needed. Render's free instance is suitable for a portfolio/demo, not a guaranteed always-on production service.
 
@@ -18,7 +18,7 @@ If you extracted the ready-to-deploy ZIP into a new folder and the destination r
 ```powershell
 git init
 git add .
-git commit -m "Prepare Smart Resume Analyzer for Render"
+git commit -m "Prepare Qualivern for Render"
 git branch -M main
 git remote add origin https://github.com/Tejus6309/SmartResumeAnalyzer.git
 git push -u origin main
