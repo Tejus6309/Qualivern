@@ -1,6 +1,6 @@
 export const sampleResume = {
-  name:'Maya Rao', role:'Junior frontend developer',
-  text:'Maya Rao\nJunior frontend developer\nmaya@example.invalid\n\nEXPERIENCE\nFrontend intern — Orchard Studio (2025)\nBuilt accessible React components and tested keyboard navigation.\nImplemented responsive layouts using CSS Grid and JavaScript.\n\nPROJECTS\nPortfolio dashboard — React, JavaScript, Git\nCreated a responsive dashboard from a public JSON API.\n\nEDUCATION\nBSc Computer Science, 2025\n\nSKILLS\nReact, JavaScript, CSS, Git, accessibility'
+  name:'Tejus Pathania', role:'Junior frontend developer',
+  text:'Tejus Pathania\nJunior frontend developer\ntejus@example.invalid\n\nEXPERIENCE\nFrontend intern — Orchard Studio (2025)\nBuilt accessible React components and tested keyboard navigation.\nImplemented responsive layouts using CSS Grid and JavaScript.\n\nPROJECTS\nPortfolio dashboard — React, JavaScript, Git\nCreated a responsive dashboard from a public JSON API.\n\nEDUCATION\nBSc Computer Science, 2025\n\nSKILLS\nReact, JavaScript, CSS, Git, accessibility'
 };
 export const demoJobs = [
  {title:'Frontend developer',company:'Fictional company · Northline Studio',description:'Build responsive React interfaces and collaborate using Git. Required: React, JavaScript, CSS and accessibility. Preferred: TypeScript and automated browser testing.',requirements:[

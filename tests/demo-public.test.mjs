@@ -4,7 +4,9 @@ import {sampleResume,demoJobs,demoAlignment,demoReadiness} from '../web/src/demo
 import {publicPages,publicRouteSlugs,publicToolSlugs} from '../web/src/public-pages.mjs';
 import {readSiteRoute} from '../web/src/site-routes.mjs';
 test('the demo uses explicitly fictional example data and weighted qualification scores',()=>{
-  assert.match(sampleResume.text,/example\.invalid/);
+  assert.equal(sampleResume.name,'Tejus Pathania');
+  assert.equal(sampleResume.text.split('\n')[0],sampleResume.name);
+  assert.match(sampleResume.text,/tejus@example\.invalid/);
   assert.equal(demoJobs.length,2);
   assert.deepEqual(demoJobs.map(job=>demoAlignment(job).score),[86,67]);
   for(const job of demoJobs){
