@@ -16,5 +16,6 @@ scripts/*
 web/*
 !web/index.html
 !web/style.css
+!web/qualivern-hero.jpg
 !web/src/
 !web/src/**
