@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Landing, NotFound, Wordmark } from './PublicExperience.jsx';
+import { Landing, NotFound } from './PublicExperience.jsx';
+import { SiteNavigation, Wordmark } from './SiteNavigation.jsx';
+import { workspaceTitles as titles } from './navigation.mjs';
 import { landingRoutes, authRoutes, readSiteRoute } from './site-routes.mjs';
 import { detectCandidateName, detectJobDetails } from './document-details.mjs';
 import { displayScore, parseHistory, scoreTone, summarize } from './analytics.mjs';
@@ -18,13 +20,6 @@ export async function apiRequest(path, body) {
   return response.headers.get('Content-Type')?.startsWith('application/json') ? response.json() : response.text();
 }
 
-const navigation = [
-  ['overview','Overview','grid'],['profile','My profile','document'],['resumes','My resumes','document'],['ats','ATS readiness','shield'],['analysis','Job match','scan'],
-  ['jobs','Job explorer','briefcase'],['comparison','Compare jobs','compare'],['tracker','Application tracker','list'],
-  ['gap','Skill gaps','target'],['roadmap','Career roadmap','chart'],['interview','Interview preparation','spark'],['copilot','Career copilot','spark'],['tailor','Resume tailoring','document'],
-  ['history','Analysis history','history'],['settings','Settings','shield'],
-];
-const titles = Object.fromEntries(navigation.map(([key, label]) => [key, label]));
 function activePage() {
   const hash = window.location.hash.slice(1);
   return hash === 'workspace' ? 'analysis' : titles[hash] ? hash : 'overview';
@@ -71,7 +66,6 @@ function Icon({ name, size = 20, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name] || paths.document}</svg>;
 }
 
-function Brand() { return <Wordmark href="#overview"/>; }
 function Button({ children, icon, variant = 'primary', className = '', ...props }) {
   return <button className={'btn ' + variant + ' ' + className} {...props}>{icon && <Icon name={icon} size={17}/>}<span>{children}</span></button>;
 }
@@ -101,86 +95,16 @@ function Skeleton({ rows = 3 }) {
   return <div className="skeleton-list" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton"/>)}</div>;
 }
 
-function getPreference(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-function savePreference(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* Storage may be blocked. */ }
-}
-function useTheme() {
-  const [theme, setTheme] = useState(() => getPreference('sr-theme') === 'dark' || (!getPreference('sr-theme') && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light');
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return [theme, () => { const next = theme === 'dark' ? 'light' : 'dark'; savePreference('sr-theme', next); setTheme(next); }];
-}
-function ThemeSwitch({ theme, onToggle }) {
-  return <button type="button" className="icon-btn theme-toggle" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19}/></button>;
-}
-function Shell({ username, page, onLogout, signingOut, children, theme, onToggleTheme }) {
-  const [compact, setCompact] = useState(() => matchMedia('(max-width: 900px)').matches);
-  const [desktopOpen, setDesktopOpen] = useState(() => (getPreference('sr-navigation') || 'closed') === 'open');
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const drawer = useRef(null), toggle = useRef(null);
-  const open = compact ? mobileOpen : desktopOpen;
-  function closeNavigation(restoreFocus = true) {
-    if (compact) setMobileOpen(false);
-    else { setDesktopOpen(false); savePreference('sr-navigation', 'closed'); }
-    if (restoreFocus) requestAnimationFrame(() => toggle.current?.focus());
-  }
-  function toggleNavigation() {
-    if (open) closeNavigation();
-    else if (compact) setMobileOpen(true);
-    else { setDesktopOpen(true); savePreference('sr-navigation', 'open'); }
-  }
-  useEffect(() => {
-    const query = matchMedia('(max-width: 900px)');
-    function resize(event) { setCompact(event.matches); setMobileOpen(false); }
-    query.addEventListener('change', resize);
-    return () => query.removeEventListener('change', resize);
-  }, []);
-  useEffect(() => { setMobileOpen(false); }, [page]);
-  useEffect(() => {
-    if (!open) return;
-    if (compact) drawer.current?.querySelector('.drawer-close')?.focus();
-    const oldOverflow = document.body.style.overflow;
-    if (compact) document.body.style.overflow = 'hidden';
-    const handleKey = event => {
-      if (event.key === 'Escape') closeNavigation();
-      if (compact && event.key === 'Tab' && drawer.current) {
-        const items = [...drawer.current.querySelectorAll('button:not([disabled]), a[href]')];
-        const first = items[0], last = items.at(-1);
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => { window.removeEventListener('keydown', handleKey); if (compact) document.body.style.overflow = oldOverflow; };
-  }, [open, compact]);
-  const navigate = () => { if (compact) closeNavigation(); };
-  return <div className={'shell' + (open ? ' drawer-open' : '') + (compact && open ? ' mobile-open' : '')}>
-    <a href="#main-content" className="skip-link" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    <div className="mobile-overlay" aria-hidden="true" onClick={() => closeNavigation()}/>
-    <aside ref={drawer} id="workspace-drawer" className="sidebar" aria-label="Workspace navigation" role={compact && open ? 'dialog' : undefined} aria-modal={compact && open ? true : undefined} inert={!open}>
-      <div className="sidebar-brand" onClick={event=>{if(event.target.closest('a'))navigate();}}><Brand/><button type="button" className="icon-btn drawer-close" aria-label="Close navigation" onClick={() => closeNavigation()}><Icon name="close" size={20}/></button></div>
-      <nav className="nav" aria-label="Main navigation" onClick={event => { if (event.target.closest('a')) navigate(); }}>
-        {[['Workspace',navigation.slice(0,5)],['Job intelligence',navigation.slice(5,8)],['Career development',navigation.slice(8,13)],['Account',navigation.slice(13)]].map(([group,items])=><div key={group}><p className="nav-label">{group}</p>{items.map(([key,label,icon])=><a key={key} href={'#'+key} className={'nav-link '+(page===key?'active':'')} aria-current={page===key?'page':undefined}><Icon name={key==='settings'?'settings':icon} size={18}/><span>{label}</span>{page===key&&<span className="nav-active-mark"/>}</a>)}</div>)}
-      </nav>
-      <div className="sidebar-bottom"><button className="nav-link logout-link" onClick={onLogout} disabled={signingOut}><Icon name="logout" size={18}/><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button></div>
-    </aside>
-    <div className="shell-content" inert={compact && open}>
-      <header className="workspace-bar"><div className="workspace-left"><button ref={toggle} type="button" className="icon-btn drawer-toggle" aria-label={open?'Close navigation':'Open navigation'} title={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-drawer" onClick={toggleNavigation}><Icon name={open?'collapse':'menu'} size={21}/></button><div className="workspace-wordmark"><Wordmark href="#overview"/></div><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14}/><strong>{titles[page]}</strong></div></div><div className="workspace-actions"><ThemeSwitch theme={theme} onToggle={onToggleTheme}/><a href="#profile" className="workspace-user" title={username} aria-label={'My profile: '+username}><span className="mini-avatar" aria-hidden="true">{username.slice(0,1).toUpperCase()}</span><span>{username}</span></a></div></header>
-      <main className="main-content" id="main-content" tabIndex={-1} data-page={page}>{children}</main>
-    </div>
+function Shell({ username, page, onLogout, signingOut, children }) {
+  const [panel,setPanel]=useState(null);
+  return <div className="shell service-shell">
+    <a href="#main-content" className="skip-link" onClick={event=>{event.preventDefault();document.getElementById('main-content')?.focus();}}>Skip to content</a>
+    <SiteNavigation username={username} workspace route={page} Icon={Icon} panel={panel} setPanel={setPanel} onLogout={onLogout} signingOut={signingOut}/>
+    <main className="main-content" id="main-content" tabIndex={-1} data-page={page} inert={!!panel}>{children}</main>
   </div>;
 }
 
-function AuthShowcase() {
-  return <section className="auth-visual editorial-auth-visual" aria-label="Qualivern career workspace">
-    <img src="/qualivern-hero.jpg" width="1312" height="1199" alt="" fetchPriority="high"/>
-    <div className="auth-editorial-caption"><div className="auth-visual-copy"><span className="editorial-mark"/> <span>Qualivern</span><h2>Every career<br/>has a next chapter.</h2><p>Give your experience the clarity it deserves.</p></div></div>
-  </section>;
-}
-
-function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme, mode }) {
+function Auth({ request, onSuccess, onNotice, notice, mode }) {
   const register = mode === 'signup';
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -211,10 +135,10 @@ function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme, mode
     catch (e) { setError({ message: e.message, error: !e.message.startsWith("Check your email") }); }
     finally { setBusy(false); }
   }
-  return <div className="auth-shell"><section className="auth-form-side">
-    <div className="auth-top"><Wordmark/><div className="auth-top-actions"><a className="auth-home-link" href="#home">Back to home <Icon name="arrow" size={15}/></a><ThemeSwitch theme={theme} onToggle={onToggleTheme}/></div></div>
+  return <div className="auth-shell auth-single"><section className="auth-form-side">
+    <header className="auth-top"><Wordmark/><a className="auth-home-link" href="#home"><Icon name="arrow" size={17}/> Back to home</a></header>
     <div className="auth-form-wrap"><div className="auth-mode" role="group" aria-label="Authentication"><button type="button" className={!register?'active':''} aria-pressed={!register} disabled={busy} onClick={()=>switchMode(false)}>Sign in</button><button type="button" className={register?'active':''} aria-pressed={register} disabled={busy} onClick={()=>switchMode(true)}>Create account</button></div>
-      <div className="auth-form-content" key={register?'register':'login'}><h1>{register ? 'Start your next chapter.' : 'Welcome back.'}</h1><p className="auth-description">{register ? 'Create your Qualivern account to get started.' : 'Sign in to your Qualivern workspace.'}</p><Notice notice={notice}/>
+      <div className="auth-form-content" key={register?'register':'login'}><h1>{register ? 'Create your account.' : 'Welcome back.'}</h1><p className="auth-description">{register ? 'Create your Qualivern account to get started.' : 'Sign in to your Qualivern workspace.'}</p><Notice notice={notice}/>
       <form className="form-stack" onSubmit={submit}>
         <div className="auth-field"><label htmlFor="username">{register?'Username':'Username or email'}</label><input id="username" name="username" type="text" placeholder={register?'e.g. tejuspathania':'Your username or email'} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={register?32:254} required value={identifier} onChange={e=>register?setUsername(e.target.value):setLoginIdentifier(e.target.value)} onBlur={()=>setUsernameTouched(true)} onInvalid={()=>setUsernameTouched(true)} aria-invalid={!!usernameError} aria-describedby={usernameError?'username-error':register?'username-hint':undefined}/>{usernameError?<small id="username-error" className="field-error">{usernameError}</small>:register&&<small id="username-hint" className="field-hint">Choose a unique username for your Qualivern account.</small>}</div>
         {register&&<div className="auth-field"><label htmlFor="email">Email address</label><input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required value={email} onChange={e=>setEmail(e.target.value)} onBlur={()=>setEmailTouched(true)} onInvalid={()=>setEmailTouched(true)} aria-invalid={!!emailError} aria-describedby={emailError?'email-error':undefined}/>{emailError&&<small id="email-error" className="field-error">{emailError}</small>}</div>}
@@ -222,7 +146,7 @@ function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme, mode
         {register && <div id="password-strength" className={'password-strength strength-'+strength}><div className="strength-bars" aria-hidden="true">{[1,2,3,4].map(n=><span className={n<=strength?'filled':''} key={n}/>)}</div><div className="strength-caption"><span>{['Use at least 8 characters','Too short','Fair strength','Good strength','Strong password'][strength]}</span><span>{strength ? strength+'/4' : ''}</span></div><small className="field-hint">Check your email to confirm your account.</small></div>}
         <Notice notice={error}/><Button type="submit" disabled={busy} className="wide-btn auth-submit" icon={busy ? undefined : 'arrow'}>{busy ? <><span className="spinner"/> Please wait…</> : register ? 'Create account' : 'Sign in'}</Button>
       </form></div>
-    </div><div className="auth-bottom"><span>Qualivern · Career intelligence</span><Icon name="shield" size={15}/> Secure sign-in</div></section><AuthShowcase/></div>;
+    </div><footer className="auth-bottom"><Icon name="shield" size={15}/> Secure sign-in</footer></section></div>;
 }
 
 function Score({ value, large = false }) {
@@ -472,7 +396,7 @@ function History({ history, notice, retry }) {
   return <><PageHeading eyebrow="YOUR CAREER JOURNEY" title="Analysis history" action={<LinkButton page="analysis" icon="scan" variant="primary">New analysis</LinkButton>}>Review your completed comparisons, match scores and skill insights.</PageHeading><Card title="All analyses" icon="history" subtitle={(history?.length??0)+' recorded comparisons'}><div className="table-controls"><Search value={query} setValue={setQuery} placeholder="Search candidate, job or company…"/><select aria-label="Filter by match score" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All match scores</option><option value="success">80–100%</option><option value="warning">50–79%</option><option value="danger">Below 50%</option><option value="neutral">N/A</option></select><Button variant="secondary" icon="history" onClick={retry}>Refresh</Button></div><Notice notice={notice}/>{!history&&!notice?.error?<Skeleton/>:rows.length?<HistoryTable rows={rows}/>:<Empty icon="history" title={history?.length?'No matching analyses':'No analyses yet'}>{history?.length?'Adjust your search or score filter.':'Run a resume analysis to start recording your results.'}</Empty>}</Card></>;
 }
 
-function Workspace({ username, request, onLogout, signingOut, notify, theme, onToggleTheme, onUsernameChange }) {
+function Workspace({ username, request, onLogout, signingOut, notify, onUsernameChange }) {
   const [page,setPage]=useState(activePage);
   const [workspace,setWorkspace]=useState(null);
   const [history,setHistory]=useState(null);
@@ -500,7 +424,7 @@ function Workspace({ username, request, onLogout, signingOut, notify, theme, onT
   function newResume(){setSelected('');setInitialJob({id:''});setForceSave(true);go('analysis');}
   function matchJob(id){setInitialJob({id});setForceSave(false);go('analysis');}
   function reuse(id){setSelected(String(id));setForceSave(false);go('analysis');} function checkAts(id){setAtsSelection(String(id||''));go('ats');}
-  return <Shell username={username} page={page} onLogout={onLogout} signingOut={signingOut} theme={theme} onToggleTheme={onToggleTheme}>
+  return <Shell username={username} page={page} onLogout={onLogout} signingOut={signingOut}>
     {page==='overview'&&<Overview request={request} username={username} workspace={workspace} history={history} notice={notice||historyNotice} retry={refreshAll} newResume={newResume}/>}
     {page!=='overview'&&notice?.error&&<div className="global-error"><Notice notice={notice}/><Button variant="secondary" onClick={refreshAll}>Retry</Button></div>}
     <div hidden={page!=='analysis'}><div className="ats-crosslink"><Icon name="shield" size={18}/><span>Check document formatting separately from job compatibility.</span><LinkButton page="ats">ATS readiness</LinkButton></div><Analysis request={request} workspace={workspace} selected={selected} setSelected={setSelected} forceSave={forceSave} setForceSave={setForceSave} refresh={refresh} refreshHistory={refreshHistory} data={analysis} setData={setAnalysis} notify={notify} initialJob={initialJob}/></div>
@@ -515,7 +439,6 @@ function Workspace({ username, request, onLogout, signingOut, notify, theme, onT
 
 export default function CareerApp({ request = apiRequest }) {
   const [username,setUsername]=useState(null);
-  const [theme, onToggleTheme] = useTheme();
   const [route,setRoute]=useState(()=>readSiteRoute(window.location.pathname,window.location.hash,Object.keys(titles)));
   const [notice,setNotice]=useState(null);
   const [signingOut,setSigningOut]=useState(false);
@@ -548,9 +471,9 @@ export default function CareerApp({ request = apiRequest }) {
   let view;
   if(route==='not-found')view=<NotFound signedIn={!!username} Icon={Icon}/>;
   else if(username===null)view=<div className="checking-session"><Wordmark/><span className="spinner" role="status" aria-label="Checking session"/></div>;
-  else if(isLanding)view=<Landing signedIn={!!username} route={route||'home'} Icon={Icon} themeSwitch={<ThemeSwitch theme={theme} onToggle={onToggleTheme}/>}/>;
-  else if(!username)view=<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice} theme={theme} onToggleTheme={onToggleTheme} mode={route==='signup'?'signup':'signin'}/>;
-  else view=<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice} theme={theme} onToggleTheme={onToggleTheme} onUsernameChange={setUsername}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>;
+  else if(isLanding)view=<Landing username={username} route={route||'home'} Icon={Icon} onLogout={logout} signingOut={signingOut}/>;
+  else if(!username)view=<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice} mode={route==='signup'?'signup':'signin'}/>;
+  else view=<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice} onUsernameChange={setUsername}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>;
   return <div className="app">{view}</div>;
 }
 

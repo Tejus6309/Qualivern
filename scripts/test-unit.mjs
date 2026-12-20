@@ -24,7 +24,9 @@ try {
   run(jdk('javac'), ['--release', '17', '-encoding', 'UTF-8', '-cp', libs, '-d', classes,
     ...sources, join(root, 'tests', 'CoreTests.java')]);
   run(jdk('java'), ['-cp', [classes, libs].join(delimiter), 'CoreTests', join(root, 'tests', 'fixtures')], temp);
-  run(process.execPath, ['--test', 'tests/document-details.test.mjs', 'tests/analytics.test.mjs', 'tests/ats-report.test.mjs']);
+  const frontendTests = readdirSync(join(root, 'tests')).filter(name => name.endsWith('.test.mjs')).sort()
+    .map(name => join(root, 'tests', name));
+  run(process.execPath, ['--test', ...frontendTests]);
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

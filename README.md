@@ -6,8 +6,9 @@ main analysis workflow. The previous keyword matcher remains for legacy unit tes
 
 ## Product features
 
-- Responsive public landing page, expandable platform navigation, dedicated
-  sign-in and account creation screens, light/dark themes and branded not-found
+- Responsive public landing page, shared service mega menu with mobile
+  accordion navigation, focused sign-in and account creation screens, a single
+  dark theme and branded not-found
   pages. The editorial portfolio image is served locally; no external image
   service is required.
 - Save and preview pasted or text-based PDF/DOCX resumes; extract a draft profile
