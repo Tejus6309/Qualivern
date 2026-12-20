@@ -36,7 +36,9 @@ final class JobImport {
         try(InputStream in=r.body()){
             if(r.statusCode()!=200)throw new IOException("Listing unavailable");
             byte[] bytes=in.readNBytes(1_000_001);if(bytes.length>1_000_000)throw new IOException("Listing too large");
-            return CareerAI.JSON.readTree(bytes);
+            JsonNode result=CareerAI.JSON.readTree(bytes);
+            if(result==null||!result.isObject())throw new IOException("Unexpected listing response");
+            return result;
         }
     }
     static Map<String,String> fetch(String raw) {

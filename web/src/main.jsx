@@ -1,4 +1,10 @@
-import { createRoot } from 'react-dom/client';
+import {createRoot,hydrateRoot} from 'react-dom/client';
 import CareerApp from './CareerApp.jsx';
-
-createRoot(document.getElementById('root')).render(<CareerApp />);
+import {providerCallback} from './site-routes.mjs';
+const root=document.getElementById('root');
+const callback=providerCallback(location.pathname,location.hash,location.search);
+if(callback)history.replaceState(null,'','/#'+callback.route);
+const prerendered=root.dataset.prerendered;
+const compatible=prerendered&&(location.pathname!=='/'||!location.hash||location.hash==='#home');
+if(compatible)hydrateRoot(root,<CareerApp initialRoute={prerendered}/>);
+else createRoot(root).render(<CareerApp initialNotice={callback?.notice}/>);

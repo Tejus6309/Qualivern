@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'react';
 import { SiteNavigation, ToolLink, Wordmark } from './SiteNavigation.jsx';
 import { serviceGroups } from './navigation.mjs';
+import { ProductDemo } from './ProductDemo.jsx';
+import { publicPages, publicToolSlugs } from './public-pages.mjs';
+
+function PublicFooter({signedIn,panel}) {
+  return <footer className="public-footer public-footer-expanded" inert={!!panel}><div><Wordmark href="/"/><p>Evidence-based career intelligence.</p></div><div className="footer-links"><strong>Explore</strong>{publicToolSlugs.map(slug=><a key={slug} href={'/'+slug}>{publicPages[slug].title}</a>)}</div><div className="footer-links"><strong>Resources</strong><a href="/demo">Try a demo</a><a href="/methodology">How scores work</a><a href="/support">Help &amp; FAQ</a><a href="/privacy">Privacy &amp; data</a><a href="/terms">Terms of use</a><a href={signedIn?'/#overview':'/#signin'}>{signedIn?'Workspace':'Sign in'}</a></div></footer>;
+}
+
+export function PublicPage({route,username,Icon,onLogout,signingOut}) {
+  const [panel,setPanel]=useState(null), info=publicPages[route];
+  return <div className="public-site"><a className="skip-link" href="#public-main">Skip to content</a><SiteNavigation username={username} route={route} Icon={Icon} panel={panel} setPanel={setPanel} onLogout={onLogout} signingOut={signingOut}/>
+    <main id="public-main" tabIndex={-1} inert={!!panel} className="public-info"><a className="text-link" href="/">← Back to home</a>
+    {route==='demo'?<><div className="info-intro"><p className="identity-eyebrow"><span className="editorial-mark"/>Explore without registering</p><h1>See what your next move could look like.</h1><p>Explore a fictional resume and two example jobs. Select an analysis, inspect the evidence, and try the workflow. Nothing is saved or sent to an AI provider.</p></div><ProductDemo Icon={Icon}/></>:<><div className="info-intro"><p className="identity-eyebrow"><span className="editorial-mark"/>{info.title}</p><h1>{info.heading}</h1><p>{info.description}</p>{info.tool&&<div className="hero-actions"><a className="public-button public-button-solid" href={'/#'+info.tool}>Open tool <Icon name="arrow" size={18}/></a><a className="public-button public-button-outline" href="/demo">Try a demo</a></div>}</div><div className="info-sections">{info.sections.map(([heading,body])=><section key={heading}><h2>{heading}</h2><p>{body}</p></section>)}</div>{route==='support'&&<a className="public-button public-button-outline support-link" href="https://github.com/Tejus6309/SmartResumeAnalyzer/issues" target="_blank" rel="noreferrer">Open project issue tracker <Icon name="arrow" size={17}/></a>}{info.tool&&<section className="info-related"><h2>Related career tools</h2><div>{publicToolSlugs.filter(s=>s!==route).map(s=><a key={s} href={'/'+s}>{publicPages[s].title}<Icon name="arrow" size={16}/></a>)}</div></section>}</>}
+    </main><PublicFooter signedIn={!!username} panel={panel}/></div>;
+}
 
 const featuredPaths = [
   { id: 'resume', title: 'Build a stronger resume', icon: 'document', pages: ['ats', 'profile'] },
@@ -24,21 +38,19 @@ export function Landing({ username, route, Icon, onLogout, signingOut }) {
         <div className="identity-hero-copy">
           <p className="identity-eyebrow"><span className="editorial-mark"/>Career intelligence</p>
           <h1 id="hero-title">Find your fit.<br/><em>Make it count.</em></h1>
-          <p className="identity-hero-description">Know where you stand, see what real jobs require, and turn your experience into a clear plan for your next opportunity.</p>
+          <p className="identity-hero-description">Analyze your resume, compare real job requirements, and turn your skill gaps into a practical plan for your next opportunity.</p>
           <div className="hero-actions">
             <a className="public-button public-button-solid" href={cta}>{signedIn?'Open workspace':'Get started'}<Icon name="arrow" size={20}/></a>
-            <a className="public-button public-button-outline" href="#platform">Explore tools<Icon name="down" size={17}/></a>
+            <a className="public-button public-button-outline" href="/demo">Try a demo<Icon name="arrow" size={17}/></a>
           </div>
           <div className="identity-hero-links" aria-label="Popular tools">
-            <a href="#ats"><Icon name="shield" size={17}/>Check your resume</a>
-            <a href="#analysis"><Icon name="target" size={17}/>Match a job</a>
+            <a href="/ats-checker"><Icon name="shield" size={17}/>Check your resume</a>
+            <a href="/job-match"><Icon name="target" size={17}/>Match a job</a>
           </div>
         </div>
-        <div className="identity-art">
-          <div className="hero-photo identity-art-image"><img src="/qualivern-hero.jpg" width="1200" height="900" alt="Cream resume documents with a vermilion directional tab on a royal blue studio surface" fetchPriority="high"/></div>
-          <div className="identity-art-rail"><span><Icon name="document" size={19}/>Resume</span><Icon name="arrow" size={16}/><span><Icon name="target" size={19}/>Opportunity</span><Icon name="arrow" size={16}/><span><Icon name="chart" size={19}/>Next steps</span></div>
-        </div>
+        <ProductDemo compact Icon={Icon}/>
       </section>
+      <section className="public-section editorial-proof"><div><p className="identity-eyebrow"><span className="editorial-mark"/>Evidence, not promises</p><h2>Readable is different from qualified.</h2><p>ATS readiness examines how your document can be parsed. Job compatibility compares your experience with the requirements of a specific role. Qualivern keeps those assessments separate so you know what to improve.</p><a className="public-button public-button-outline" href="/methodology">Understand the methodology <Icon name="arrow" size={17}/></a></div><img src="/qualivern-hero.jpg" width="1200" height="900" alt="Cream resume documents with a vermilion arrow on a royal blue studio surface" loading="lazy" decoding="async"/></section>
       <section id="platform" className="public-section platform-section">
         <div className="identity-section-intro"><h2>What’s your<br/><em>next move?</em></h2><p>Start wherever you need help. Your resume, job listings, and career insights stay connected in one workspace.</p></div>
         <div className="pathway-grid">
@@ -58,7 +70,7 @@ export function Landing({ username, route, Icon, onLogout, signingOut }) {
       ].map(([title,description,icon])=><article key={title}><Icon name={icon} size={30}/><h3>{title}</h3><p>{description}</p></article>)}</div><p className="public-disclaimer"><Icon name="shield" size={18}/> Readiness and match scores are estimates, not hiring guarantees.</p></section>
       <section className="public-final"><h2>Your next chapter<br/>starts here<span>.</span></h2><a className="public-button public-button-solid" href={cta}>{signedIn?'Open your workspace':'Create your account'}<Icon name="arrow" size={20}/></a></section>
     </main>
-    <footer className="public-footer" inert={!!panel}><Wordmark/><span>Career intelligence built around you.</span><div><a href="#platform">Platform</a><a href="#approach">How it works</a><a href={signedIn?'#overview':'#signin'}>{signedIn?'Workspace':'Sign in'}</a></div></footer>
+    <PublicFooter signedIn={signedIn} panel={panel}/>
   </div>;
 }
 

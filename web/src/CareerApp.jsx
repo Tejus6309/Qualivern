@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Landing, NotFound } from './PublicExperience.jsx';
+import { Landing, NotFound, PublicPage } from './PublicExperience.jsx';
+import AccountRecovery from './AccountRecovery.jsx';
+import { publicPages } from './public-pages.mjs';
 import { Wordmark } from './SiteNavigation.jsx';
 import { workspaceTitles as titles } from './navigation.mjs';
 import { landingRoutes, authRoutes, readSiteRoute } from './site-routes.mjs';
@@ -7,7 +9,7 @@ import { Icon, Button, Notice } from './Controls.jsx';
 import { apiRequest } from './api.mjs';
 export { apiRequest };
 
-function go(page) { window.location.hash = page; }
+function go(page) { if(location.pathname!=='/')location.assign('/#'+page); else window.location.hash=page; }
 function Auth({ request, onSuccess, onNotice, notice, mode }) {
   const register = mode === 'signup';
   const [visible, setVisible] = useState(false);
@@ -44,11 +46,12 @@ function Auth({ request, onSuccess, onNotice, notice, mode }) {
     <div className="auth-form-wrap"><div className="auth-mode" role="group" aria-label="Authentication"><button type="button" className={!register?'active':''} aria-pressed={!register} disabled={busy} onClick={()=>switchMode(false)}>Sign in</button><button type="button" className={register?'active':''} aria-pressed={register} disabled={busy} onClick={()=>switchMode(true)}>Create account</button></div>
       <div className="auth-form-content" key={register?'register':'login'}><h1>{register ? 'Create your account.' : 'Welcome back.'}</h1><p className="auth-description">{register ? 'Create your Qualivern account to get started.' : 'Sign in to your Qualivern workspace.'}</p><Notice notice={notice}/>
       <form className="form-stack" onSubmit={submit}>
-        <div className="auth-field"><label htmlFor="username">{register?'Username':'Username or email'}</label><input id="username" name="username" type="text" placeholder={register?'e.g. tejuspathania':'Your username or email'} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={register?32:254} required value={identifier} onChange={e=>register?setUsername(e.target.value):setLoginIdentifier(e.target.value)} onBlur={()=>setUsernameTouched(true)} onInvalid={()=>setUsernameTouched(true)} aria-invalid={!!usernameError} aria-describedby={usernameError?'username-error':register?'username-hint':undefined}/>{usernameError?<small id="username-error" className="field-error">{usernameError}</small>:register&&<small id="username-hint" className="field-hint">Choose a unique username for your Qualivern account.</small>}</div>
+        <div className="auth-field"><label htmlFor="username">{register?'Username':'Username or email'}</label><input id="username" name="username" type="text" placeholder={register?'e.g. alex.morgan':'Your username or email'} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={register?32:254} required value={identifier} onChange={e=>register?setUsername(e.target.value):setLoginIdentifier(e.target.value)} onBlur={()=>setUsernameTouched(true)} onInvalid={()=>setUsernameTouched(true)} aria-invalid={!!usernameError} aria-describedby={usernameError?'username-error':register?'username-hint':undefined}/>{usernameError?<small id="username-error" className="field-error">{usernameError}</small>:register&&<small id="username-hint" className="field-hint">Choose a unique username for your Qualivern account.</small>}</div>
         {register&&<div className="auth-field"><label htmlFor="email">Email address</label><input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required value={email} onChange={e=>setEmail(e.target.value)} onBlur={()=>setEmailTouched(true)} onInvalid={()=>setEmailTouched(true)} aria-invalid={!!emailError} aria-describedby={emailError?'email-error':undefined}/>{emailError&&<small id="email-error" className="field-error">{emailError}</small>}</div>}
         <div className="auth-field"><label htmlFor="password">Password</label><div className="password-field"><input id="password" name="password" placeholder="Enter your password" type={visible ? 'text' : 'password'} minLength={8} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} required value={password} onChange={e=>setPassword(e.target.value)} onBlur={()=>setPasswordTouched(true)} onInvalid={()=>setPasswordTouched(true)} aria-invalid={!!passwordError} aria-describedby={register?'password-strength':passwordError?'password-error':undefined}/><button type="button" className="icon-btn" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}><Icon name={visible ? 'eyeOff' : 'eye'} size={19}/></button></div>{passwordError&&<small id="password-error" className="field-error">{passwordError}</small>}</div>
         {register && <div id="password-strength" className={'password-strength strength-'+strength}><div className="strength-bars" aria-hidden="true">{[1,2,3,4].map(n=><span className={n<=strength?'filled':''} key={n}/>)}</div><div className="strength-caption"><span>{['Use at least 8 characters','Too short','Fair strength','Good strength','Strong password'][strength]}</span><span>{strength ? strength+'/4' : ''}</span></div><small className="field-hint">Check your email to confirm your account.</small></div>}
-        <Notice notice={error}/><Button type="submit" disabled={busy} className="wide-btn auth-submit" icon={busy ? undefined : 'arrow'}>{busy ? <><span className="spinner"/> Please wait…</> : register ? 'Create account' : 'Sign in'}</Button>
+        {!register&&<div className="auth-help"><a className="text-link" href="#forgot">Forgot password?</a><a className="text-link" href="#verify">Resend verification</a></div>}<Notice notice={error}/><Button type="submit" disabled={busy} className="wide-btn auth-submit" icon={busy ? undefined : 'arrow'}>{busy ? <><span className="spinner"/> Please wait…</> : register ? 'Create account' : 'Sign in'}</Button>
+        {register&&<p className="method-note">Review our <a href="/privacy">privacy information</a> and <a href="/terms">terms</a> before creating an account. <a href="#verify">Resend verification</a></p>}
       </form></div>
     </div><footer className="auth-bottom"><Icon name="shield" size={15}/> Secure sign-in</footer></section></div>;
 }
@@ -62,12 +65,14 @@ class Recovery extends Component {
   }
 }
 
-export default function CareerApp({ request = apiRequest }) {
+export default function CareerApp({ request = apiRequest, initialRoute, initialNotice = null }) {
   const [username,setUsername]=useState(null);
-  const [route,setRoute]=useState(()=>readSiteRoute(window.location.pathname,window.location.hash,Object.keys(titles)));
-  const [notice,setNotice]=useState(null);
+  const [route,setRoute]=useState(()=>initialRoute??readSiteRoute(window.location.pathname,window.location.hash,Object.keys(titles)));
+  const [notice,setNotice]=useState(initialNotice);
   const [signingOut,setSigningOut]=useState(false);
   const nextPage=useRef('overview');
+  const isLanding=landingRoutes.has(route)||!route;
+  const isRecovery=['forgot','reset','verify'].includes(route);
 
   useEffect(()=>{
     const change=()=>setRoute(readSiteRoute(window.location.pathname,window.location.hash,Object.keys(titles)));
@@ -78,30 +83,32 @@ export default function CareerApp({ request = apiRequest }) {
   useEffect(()=>{
     const ended=()=>{setUsername('');setNotice({message:'Your session ended. Sign in to continue.'});};
     window.addEventListener('session-ended',ended);
+    if(isLanding||route==='not-found'||isRecovery||username!==null)return()=>window.removeEventListener('session-ended',ended);
     let active=true;
     request('/session').then(s=>{
       if(typeof s?.username!=='string')throw new Error('Unable to confirm your session. Please sign in.');
       if(active)setUsername(s.username);
     }).catch(e=>{if(!active)return;setNotice({error:true,message:e.message});setUsername('');});
     return()=>{active=false;window.removeEventListener('session-ended',ended);};
-  },[request]);
+  },[request,isLanding,isRecovery,route==='not-found',username]);
   useEffect(()=>{if(!notice || notice.error || !username)return;const timer=setTimeout(()=>setNotice(null),4500);return()=>clearTimeout(timer);},[notice,username]);
   useEffect(()=>{
     document.querySelector('meta[name="robots"]')?.setAttribute('content',!route||landingRoutes.has(route)?'index,follow':'noindex,nofollow');
+    document.title=publicPages[route]?.title?publicPages[route].title+' | Qualivern':route==='demo'?'Interactive career intelligence demo | Qualivern':route==='not-found'?'Page not found | Qualivern':titles[route]&&username?titles[route]+' | Qualivern':route==='signin'?'Sign in | Qualivern':route==='signup'?'Create account | Qualivern':isRecovery?'Account recovery | Qualivern':'Qualivern - Career intelligence';
     if(username===null)return;
     if(!username && titles[route])nextPage.current=route;
     if(landingRoutes.has(route)||!route)nextPage.current='overview';
-    if(username && authRoutes.has(route) && authRoutes.has(window.location.hash.slice(1)))go('overview');
+    if(username && ['signin','signup'].includes(route) && ['signin','signup'].includes(window.location.hash.slice(1)))go(nextPage.current||'overview');
     if(!landingRoutes.has(route))window.scrollTo(0,0);
-    document.title=route==='not-found'?'Page not found | Qualivern':titles[route]&&username?titles[route]+' | Qualivern':route==='signin'?'Sign in | Qualivern':route==='signup'?'Create account | Qualivern':'Qualivern — Career intelligence';
   },[route,username]);
   async function logout(){setSigningOut(true);try{await request('/logout',new URLSearchParams());setUsername('');setNotice(null);nextPage.current='overview';go('home');}catch(e){setNotice({error:true,message:e.message});}finally{setSigningOut(false);}}
   function signedIn(name){const target=titles[route]?route:nextPage.current;setNotice(null);setUsername(name);go(target||'overview');}
-  const isLanding=landingRoutes.has(route)||(!route&&!username);
+
   let view;
   if(route==='not-found')view=<NotFound signedIn={!!username} Icon={Icon}/>;
+  else if(isRecovery)view=<AccountRecovery key={route} request={request} mode={route} initialNotice={notice}/>;
   else if(username===null&&!isLanding)view=<div className="checking-session"><Wordmark/><span className="spinner" role="status" aria-label="Checking session"/></div>;
-  else if(isLanding)view=<Landing username={username} route={route||'home'} Icon={Icon} onLogout={logout} signingOut={signingOut}/>;
+  else if(isLanding)view=route==='demo'||publicPages[route]?<PublicPage route={route} username={username} Icon={Icon} onLogout={logout} signingOut={signingOut}/>:<Landing username={username} route={route||'home'} Icon={Icon} onLogout={logout} signingOut={signingOut}/>;
   else if(!username)view=<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice} mode={route==='signup'?'signup':'signin'}/>;
   else view=<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice} onUsernameChange={setUsername}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>;
   return <div className="app"><Recovery key={isLanding?'public':'private'}><Suspense fallback={<div className="checking-session" role="status"><Wordmark/>Loading workspace…</div>}>{view}</Suspense></Recovery></div>;

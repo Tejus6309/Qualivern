@@ -139,6 +139,15 @@ try {
   check('Application module served', (await api('/app.js')).status === 200);
   check('Lazy workspace module served', (await api('/workspace.js')).status === 200);
   check('React runtime served', (await api('/react-runtime.js')).status === 200);
+  const home=await fetch(base+'/');
+  check('Public homepage contains prerendered product content',home.status===200&&(await home.text()).includes('Fictional data'));
+  for(const slug of ['demo','ats-checker','resume-analyzer','job-match','resume-tailoring','skill-gap-analysis','interview-preparation','career-roadmap','privacy','terms','support','methodology']){
+    const page=await fetch(base+'/'+slug);const html=await page.text();
+    check('Indexable public page: '+slug,page.status===200&&html.includes('rel="canonical"')&&html.includes('<h1>'));
+  }
+  const sitemap=await fetch(base+'/sitemap.xml');
+  check('Sitemap lists public career tools',sitemap.status===200&&(await sitemap.text()).includes('/career-roadmap'));
+  check('Recovery safely requires configured auth in isolated local test mode',(await api('/auth-recover',{email:'test@example.invalid'})).status===503);
   const hero = await fetch(base + '/qualivern-hero.jpg');
   check('Public landing photograph served as JPEG without authentication', hero.status === 200 && hero.headers.get('content-type') === 'image/jpeg' && (await hero.arrayBuffer()).byteLength > 1000);
   const missingPage = await fetch(base + '/nonexistent-page', {headers:{Accept:'text/html'}});
@@ -146,6 +155,8 @@ try {
   check('Anonymous workspace rejected', (await api('/workspace')).status === 401);
   check('Anonymous username update rejected', (await api('/account-username',{username:'new-name'})).status === 401);
   check('Anonymous ATS access rejected', (await api('/ats-text',{text:'Sample'})).status === 401);
+  check('Anonymous data export rejected',(await api('/career-export')).status===401);
+  check('Anonymous resume deletion rejected',(await api('/resume-delete',{id:'1',confirmation:'DELETE'})).status===401);
   check('Anonymous job submission rejected', (await api('/jobs', { title: 'Unauthorized', company: 'Demo', description: 'Java' })).status === 401);
   check('Short password rejected', (await api('/register', { username: 'tester', password: 'short' })).status === 400);
   const credentials = { username: 'tester', password: 'LocalTest123!' };
@@ -231,10 +242,22 @@ try {
   check('Another account cannot run ATS on a private resume',(await api('/ats-text',{saved:String(result.resumeId)})).status===400);
     check('Another account cannot track a private job', (await api('/career-application',{job:'1',stage:'Saved'})).status===400);
   check('Another account cannot version a private resume', (await api('/career-version',{resumeId:String(result.resumeId),name:'Forbidden',text:'Private data'})).status===400);
+  check('Another account cannot rename a private resume',(await api('/resume-rename',{id:String(result.resumeId),name:'Forbidden'})).status===400);
+  check('Another account cannot delete a private job',(await api('/job-delete',{id:'1',confirmation:'DELETE'})).status===400);
+  check('Another account cannot delete a private resume',(await api('/resume-delete',{id:String(result.resumeId),confirmation:'DELETE'})).status===400);
+  const otherExport=(await api('/career-export')).data;
+  check('Data export excludes foreign data and session/password tables',otherExport.resumes.length===0&&otherExport.jobs.length===1&&!('sessions' in otherExport)&&!('users' in otherExport));
   check('Data deletion requires confirmation', (await api('/career-delete',{confirmation:'NO'})).status===400);
   check('Private user can delete their workspace data', (await api('/career-delete',{confirmation:'DELETE'})).status===200);
   await api('/login',credentials);
   check('Deleting other account data preserves first account', (await api('/career')).data.profile.length===1);
+  const exported=(await api('/career-export')).data;
+  check('Owner data export contains documents, jobs and private career records',exported.resumes.length===2&&exported.jobs.length===5&&exported.career_records.length>=4);
+  check('Rename a saved resume',(await api('/resume-rename',{id:String(result.resumeId),name:'Updated resume'})).status===200&&(await api('/workspace')).data.resumes.some(r=>r.name==='Updated resume'));
+  check('Delete ATS report requires confirmation',(await api('/analysis-delete',{kind:'ats',id:atsText.data.id,confirmation:'NO'})).status===400);
+  check('Delete an individual ATS report',(await api('/analysis-delete',{kind:'ats',id:atsText.data.id,confirmation:'DELETE'})).status===200&&(await api('/career?ats')).data.ats.length===1);
+  check('Delete saved job and linked application',(await api('/job-delete',{id:'1',confirmation:'DELETE'})).status===200&&(await api('/career?applications')).data.applications.length===0&&(await api('/workspace')).data.jobs.length===4);
+  check('Delete original resume without removing separately saved version',(await api('/resume-delete',{id:String(result.resumeId),confirmation:'DELETE'})).status===200&&(await api('/workspace')).data.resumes.length===1&&(await api('/career?versions')).data.versions.length===1);
   console.log('All ' + checks + ' checks passed. Test data used an isolated PostgreSQL schema.');
 } finally {
   await stop();

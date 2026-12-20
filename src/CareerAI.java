@@ -31,6 +31,16 @@ final class CareerAI {
     }
     static String normalize(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").strip(); }
     static boolean grounded(String source, String evidence) { return !evidence.isBlank() && normalize(source).contains(normalize(evidence)); }
+    // Conservative check: an edit cannot introduce new numerical claims or change
+    // a plain number into a percentage without corresponding source wording.
+    static boolean preservesNumericEvidence(String original,String replacement){
+        var pattern=java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])\\d+(?:[.,]\\d+)*(?:\\s*[%+])?");
+        var allowed=new java.util.HashSet<String>();var before=pattern.matcher(original);
+        while(before.find())allowed.add(before.group().replaceAll("\\s+",""));
+        var after=pattern.matcher(replacement);
+        while(after.find())if(!allowed.contains(after.group().replaceAll("\\s+","")))return false;
+        return true;
+    }
     static String encode(Object value) {
         try { return JSON.writeValueAsString(value); } catch (IOException e) { throw new IllegalArgumentException("Could not encode data."); }
     }

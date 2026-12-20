@@ -66,3 +66,40 @@ Open the assigned https://...onrender.com URL. Confirm /healthz returns JSON sta
 - A free instance can sleep, cold-start, and run out of memory under concurrent load. Persistent user data lives in Supabase rather than the container disk. Public mode uses secure cookies, origin/host validation, a bounded worker pool, global auth rate limits and two concurrent expensive operations.
 - This is a deployment-ready configuration, not a security audit or capacity guarantee. Before broader production usage, add distributed rate limits, connection pooling, monitoring, durable usage quotas, load tests and an authentication refresh strategy. The health probe verifies that startup completed, not continuous database availability.
 - Local development remains npm ci followed by npm run dev with your local .env. The Docker image expects runtime secrets and never copies .env.
+
+## Password recovery, public guides and migration (production polish update)
+
+1. In Supabase Authentication, enable email confirmation, configure a verified
+   SMTP provider for real email delivery, and set the allowed Site URL to the
+   actual HTTPS deployment. Keep the signup template provider confirmation link.
+2. In the **Reset password** email template, replace the link-only recovery
+   instructions with a code using {{ .Token }} and a link to
+   https://qualivern.onrender.com/#reset (or your canonical deployment). The
+   recipient enters the email, code, and new password. Do not expose the
+   service role key or provider access token to the browser.
+3. After verifying code delivery with a dedicated test account, set
+   CAREER_RECOVERY_OTP_ENABLED=true in Render. If the flag is false, recovery
+   reports that configuration is needed instead of claiming to send a usable code.
+   Verification resend uses Supabase's signup confirmation.
+4. The Docker frontend build prerenders public pages using the default canonical
+   origin https://qualivern.onrender.com. For another domain, set the Docker
+   build argument CAREER_CANONICAL_ORIGIN (or shell environment before npm run
+   build) to the actual HTTPS origin; also update CAREER_ALLOWED_HOSTS and Auth
+   Site URL. Verify /demo, /ats-checker, /privacy, /support, /sitemap.xml and
+   /robots.txt without authentication.
+5. Back up the database before deployment. The initializer adds nullable
+   analysis_key and resume_id columns and owner-scoped indexes to match_history.
+   Old rows remain unchanged; new match runs write detailed archives and linked
+   summaries together. The app cannot safely associate older unlinked history
+   rows or standalone exported report text with a newly deleted resume; those
+   can be managed separately or removed using Settings' all-career-data deletion.
+6. Test account registration, verification, login, recovery, resume upload and
+   management, matching, export and deletion on an isolated account. Do not use
+   real resumes in automated tests. The free Render plan still sleeps: select
+   always-on compute for real production availability, configure provider quotas
+   and monitoring, and measure both cold and warm traffic.
+
+Run npm ci, npm run build, npm run test:unit, npm run test:integration (dedicated
+local PostgreSQL only), and npm run test:browser (Chrome installed) before
+deployment. The browser suite uses simulated HTTP responses to verify UI flows,
+not actual email delivery or real AI responses.

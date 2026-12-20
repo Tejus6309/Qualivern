@@ -1,0 +1,10 @@
+import {useState} from 'react';
+import {Button} from './Controls.jsx';
+function unique(haystack,needle){return Boolean(needle&&haystack.includes(needle)&&haystack.indexOf(needle)===haystack.lastIndexOf(needle));}
+export default function TailorEdit({edit,index,draft,setDraft}){
+ const [replacement,setReplacement]=useState(edit.replacement),[decision,setDecision]=useState('pending'),[applied,setApplied]=useState('');
+ const canApply=unique(draft,edit.original)&&!!replacement.trim(), canUndo=unique(draft,applied);
+ return <article className="evidence-row tailoring-edit"><h4>{edit.reason}</h4><div className="evidence-quotes"><div><small>Before</small><blockquote>{edit.original}</blockquote></div><div><label htmlFor={'suggestion-'+index}>Suggested edit</label><textarea id={'suggestion-'+index} rows={4} maxLength={4000} value={replacement} disabled={decision!=='pending'} onChange={e=>setReplacement(e.target.value)}/></div></div><div className="tailor-decisions">
+ {decision==='pending'?<><Button variant="secondary" disabled={!canApply} onClick={()=>{setDraft(d=>unique(d,edit.original)?d.replace(edit.original,replacement):d);setApplied(replacement);setDecision('accepted');}}>Accept edit</Button><Button variant="secondary" onClick={()=>setDecision('rejected')}>Reject edit</Button></>:<><strong className={decision==='accepted'?'completed':'muted'}>{decision==='accepted'?'Accepted':'Rejected'}</strong><Button variant="secondary" disabled={decision==='accepted'&&!canUndo} onClick={()=>{if(decision==='accepted')setDraft(d=>unique(d,applied)?d.replace(applied,edit.original):d);setDecision('pending');}}>Undo {decision}</Button></>}
+ </div>{decision==='pending'&&!canApply&&<p className="method-note">The original passage is missing, repeated, or the replacement is blank. Review and edit the draft manually to avoid changing the wrong passage.</p>}{decision==='accepted'&&!canUndo&&<p className="method-note">The accepted passage was edited or is no longer unique. You can edit the draft directly.</p>}</article>;
+}

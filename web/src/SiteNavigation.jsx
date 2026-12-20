@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { serviceGroups } from './navigation.mjs';
 
-export function Wordmark({ href = '#home' }) {
-  return <a className="editorial-wordmark" href={href} aria-label={href === '#overview' ? 'Qualivern overview' : 'Qualivern home'}><i className="brand-mark" aria-hidden="true"/>qualivern<span>.</span></a>;
+export function Wordmark({ href = '/#home' }) {
+  return <a className="editorial-wordmark" href={href} aria-label={href.endsWith('#overview') ? 'Qualivern overview' : 'Qualivern home'}><i className="brand-mark" aria-hidden="true"/>qualivern<span>.</span></a>;
 }
 
 export function ToolLink({ tool, Icon, onClick, activePage }) {
   const active = activePage === tool.page;
-  return <a className={'public-tool-link'+(active?' current-service':'')} href={'#' + tool.page} onClick={onClick} aria-current={active?'page':undefined}>
+  return <a className={'public-tool-link'+(active?' current-service':'')} href={'/#' + tool.page} onClick={onClick} aria-current={active?'page':undefined}>
     <span className="public-tool-icon"><Icon name={tool.icon} size={21}/></span>
     <span><strong>{tool.name}</strong><small>{tool.description}</small></span>
     <Icon name="chevron" size={16}/>
@@ -16,7 +16,7 @@ export function ToolLink({ tool, Icon, onClick, activePage }) {
 
 function AccountLinks({ Icon, page, close, onLogout, signingOut }) {
   return <div className="site-account-links">
-    {[['profile','My profile','document'],['history','Analysis history','history'],['settings','Settings','settings'],['home','Visit website','arrow']].map(([key,label,icon])=><a key={key} href={'#'+key} aria-current={page===key?'page':undefined} onClick={close}><Icon name={icon} size={17}/><span>{label}</span><Icon name="chevron" size={15}/></a>)}
+    {[['profile','My profile','document'],['history','Analysis history','history'],['settings','Settings','settings'],['home','Visit website','arrow']].map(([key,label,icon])=><a key={key} href={'/#'+key} aria-current={page===key?'page':undefined} onClick={close}><Icon name={icon} size={17}/><span>{label}</span><Icon name="chevron" size={15}/></a>)}
     <button type="button" onClick={()=>{close();onLogout();}} disabled={signingOut}><Icon name="logout" size={17}/><span>{signingOut?'Signing out…':'Sign out'}</span></button>
   </div>;
 }
@@ -40,7 +40,7 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
     setPanel(kind);
   }
   // Link selection always dismisses the panel, even when selecting the same page.
-  const navigate = ()=> close(false);
+  const navigate = ()=> {close(false);if(panel)requestAnimationFrame(()=>document.querySelector('main[tabindex="-1"]')?.focus());};
   useEffect(()=>{setPanel(null);},[route]);
   useEffect(()=>{
     const query=matchMedia('(max-width: 900px)');
@@ -63,23 +63,23 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
     document.addEventListener('keydown',keyboard);
     return()=>{cancelAnimationFrame(frame);document.body.style.overflow=previousOverflow;document.removeEventListener('keydown',keyboard);};
   },[panel]);
-  const direct=(page,label)=> <a className="site-nav-link" href={'#'+page} aria-current={route===page?'page':undefined} onClick={navigate}>{label}</a>;
+  const direct=(page,label)=> <a className="site-nav-link" href={'/#'+page} aria-current={route===page?'page':undefined} onClick={navigate}>{label}</a>;
 
   return <>
     <header className={'site-navbar'+(workspace?' workspace-navbar':'')} ref={header}>
       <div className="site-navbar-inner">
-        <Wordmark href={workspace?'#overview':'#home'}/>
+        <Wordmark href={workspace?'#overview':'/#home'}/>
         <nav className="site-primary-nav" aria-label="Main navigation">
           {workspace&&direct('overview','Overview')}
           <button type="button" className={'site-menu-trigger'+(serviceActive?' selected':'')} aria-expanded={panel==='services'} aria-controls="site-services" onClick={event=>toggle('services',event)}>Services<Icon name="down" size={15}/></button>
-          {workspace?direct('history','History'):<>{direct('approach','How it works')}{direct('platform','Explore tools')}</>}
+          {workspace?direct('history','History'):<>{direct('approach','How it works')}<a className="site-nav-link" href="/demo" onClick={navigate}>Try demo</a></>}
         </nav>
         <div className="site-navbar-actions">
           {signedIn?<>
-            {!workspace&&<a className="public-button public-button-solid site-workspace-cta" href="#overview" onClick={navigate}>Workspace<Icon name="arrow" size={16}/></a>}
+            {!workspace&&<a className="public-button public-button-solid site-workspace-cta" href="/#overview" onClick={navigate}>Workspace<Icon name="arrow" size={16}/></a>}
             <button type="button" className={'site-account-trigger'+(accountActive?' selected':'')} aria-expanded={panel==='account'} aria-controls="site-account" onClick={event=>toggle('account',event)}><span className="mini-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span><Icon name="down" size={15}/></button>
-            <a className="site-mobile-user" href="#profile" aria-label={'My profile: '+username} title={username} onClick={navigate}><span className="mini-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span></a>
-          </>:<><a className="site-sign-in" href="#signin" onClick={navigate}>Sign in</a><a className="public-button public-button-solid site-sign-up" href="#signup" onClick={navigate}>Get started<Icon name="arrow" size={16}/></a></>}
+            <a className="site-mobile-user" href="/#profile" aria-label={'My profile: '+username} title={username} onClick={navigate}><span className="mini-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span></a>
+          </>:<><a className="site-sign-in" href="/#signin" onClick={navigate}>Sign in</a><a className="public-button public-button-solid site-sign-up" href="/#signup" onClick={navigate}>Get started<Icon name="arrow" size={16}/></a></>}
           <button type="button" className="site-mobile-toggle" aria-label={panel==='mobile'?'Close navigation':'Open navigation'} aria-expanded={panel==='mobile'} aria-controls="site-mobile-menu" onClick={event=>toggle('mobile',event)}><Icon name={panel==='mobile'?'close':'menu'} size={24}/></button>
         </div>
       </div>
@@ -97,9 +97,9 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
 
       <nav id="site-mobile-menu" className={'site-mobile-menu'+(panel==='mobile'?' is-open':'')} aria-label="Mobile navigation" aria-hidden={panel!=='mobile'} inert={panel!=='mobile'} data-open-panel="mobile">
         <div className="site-mega-clip"><div className="site-mobile-inner">
-          {signedIn?<a className="mobile-nav-row" href="#overview" aria-current={route==='overview'?'page':undefined} onClick={navigate}>Overview<Icon name="arrow" size={17}/></a>:<a className="mobile-nav-row" href="#home" aria-current={route==='home'?'page':undefined} onClick={navigate}>Home<Icon name="arrow" size={17}/></a>}
+          {signedIn?<a className="mobile-nav-row" href="/#overview" aria-current={route==='overview'?'page':undefined} onClick={navigate}>Overview<Icon name="arrow" size={17}/></a>:<a className="mobile-nav-row" href="/#home" aria-current={route==='home'?'page':undefined} onClick={navigate}>Home<Icon name="arrow" size={17}/></a>}
           {serviceGroups.map(group=><section className="mobile-service-group" data-category={group.id} key={group.id}><button type="button" className="mobile-nav-row" aria-expanded={expanded===group.id} aria-controls={'mobile-services-'+group.id} onClick={()=>setExpanded(expanded===group.id?null:group.id)}>{group.label}<Icon name="down" size={19}/></button><div id={'mobile-services-'+group.id} className="mobile-service-items" hidden={expanded!==group.id}>{group.items.map(item=><ToolLink key={item.page} tool={item} Icon={Icon} activePage={route} onClick={navigate}/>)}</div></section>)}
-          {signedIn?<section className="mobile-service-group"><button type="button" className="mobile-nav-row" aria-expanded={expanded==='account'} aria-controls="mobile-account-links" onClick={()=>setExpanded(expanded==='account'?null:'account')}>My account<Icon name="down" size={19}/></button><div id="mobile-account-links" hidden={expanded!=='account'}><AccountLinks Icon={Icon} page={route} close={navigate} onLogout={onLogout} signingOut={signingOut}/></div></section>:<><a className="mobile-nav-row" href="#approach" onClick={navigate}>How it works<Icon name="arrow" size={17}/></a><a className="mobile-nav-row" href="#platform" onClick={navigate}>Explore tools<Icon name="arrow" size={17}/></a><a className="public-button public-button-solid mobile-sign-up" href="#signup" onClick={navigate}>Create an account<Icon name="arrow" size={17}/></a></>}
+          {signedIn?<section className="mobile-service-group"><button type="button" className="mobile-nav-row" aria-expanded={expanded==='account'} aria-controls="mobile-account-links" onClick={()=>setExpanded(expanded==='account'?null:'account')}>My account<Icon name="down" size={19}/></button><div id="mobile-account-links" hidden={expanded!=='account'}><AccountLinks Icon={Icon} page={route} close={navigate} onLogout={onLogout} signingOut={signingOut}/></div></section>:<><a className="mobile-nav-row" href="/#approach" onClick={navigate}>How it works<Icon name="arrow" size={17}/></a><a className="mobile-nav-row" href="/#platform" onClick={navigate}>Explore tools<Icon name="arrow" size={17}/></a><a className="mobile-nav-row" href="/demo" onClick={navigate}>Try a demo<Icon name="arrow" size={17}/></a><a className="public-button public-button-solid mobile-sign-up" href="/#signup" onClick={navigate}>Create an account<Icon name="arrow" size={17}/></a></>}
         </div></div>
       </nav>
     </header>

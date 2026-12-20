@@ -146,6 +146,10 @@ public class DatabaseManager {
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS resumes_owner_idx ON resumes(owner)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS history_owner_idx ON match_history(owner, id DESC)");
+            statement.executeUpdate("ALTER TABLE match_history ADD COLUMN IF NOT EXISTS analysis_key VARCHAR(80)");
+            statement.executeUpdate("ALTER TABLE match_history ADD COLUMN IF NOT EXISTS resume_id INTEGER");
+            statement.executeUpdate("CREATE INDEX IF NOT EXISTS history_analysis_idx ON match_history(owner, analysis_key)");
+            statement.executeUpdate("CREATE INDEX IF NOT EXISTS history_resume_idx ON match_history(owner, resume_id)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at)");
             statement.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS career_cache (
@@ -313,10 +317,13 @@ public class DatabaseManager {
     }
 
     public void saveMatches(String owner, List<MatchResult> results) throws SQLException {
+        saveMatches(owner,results,null,null);
+    }
+    void saveMatches(String owner,List<MatchResult> results,String analysisKey,String archive) throws SQLException {
         String sql = """
                 INSERT INTO match_history
-                    (owner, candidate_name, job_id, match_percentage, matched_skills, missing_skills, matched_at)
-                VALUES (?, ?, ?, ?, ?, ?, now())
+                    (owner, candidate_name, job_id, match_percentage, matched_skills, missing_skills, matched_at,analysis_key,resume_id)
+                VALUES (?, ?, ?, ?, ?, ?, now(),?,?)
                 """;
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -325,9 +332,12 @@ public class DatabaseManager {
             try {
                 for (MatchResult result : results) {
                     bindMatch(statement, owner, result);
+                    statement.setString(7,analysisKey);
+                    if(result.getResume().getResumeId()>0)statement.setInt(8,result.getResume().getResumeId());else statement.setNull(8,Types.INTEGER);
                     statement.addBatch();
                 }
                 statement.executeBatch();
+                if(archive!=null)scoped(connection,"INSERT INTO career_records(owner,kind,record_key,body) VALUES(?,'match',?,?::jsonb)",owner,analysisKey,archive);
                 connection.commit();
             } catch (SQLException error) {
                 try {
@@ -469,6 +479,24 @@ public class DatabaseManager {
         }
         return result;
     }
+    // Fetch the requested record families in one owner-scoped, indexed query.
+    Map<String,Object> careerRecordsBatch(String owner,Map<String,String> kinds)throws SQLException{
+        var output=new java.util.LinkedHashMap<String,Object>();
+        var byKind=new java.util.HashMap<String,com.fasterxml.jackson.databind.node.ArrayNode>();
+        for(var e:kinds.entrySet()){
+            var rows=CareerAI.JSON.createArrayNode();output.put(e.getKey(),rows);byKind.put(e.getValue(),rows);
+        }
+        if(byKind.isEmpty())return output;
+        String marks=String.join(",",java.util.Collections.nCopies(byKind.size(),"?"));
+        String sql="SELECT kind,record_key,body::text,updated_at FROM (SELECT kind,record_key,body,updated_at, row_number() OVER(PARTITION BY kind ORDER BY updated_at DESC,record_key DESC) AS rn FROM career_records WHERE owner=? AND kind IN ("+marks+")) ranked WHERE rn<=100 ORDER BY kind,rn";
+        try(Connection c=connect();PreparedStatement p=c.prepareStatement(sql)){
+            p.setString(1,owner);int i=2;for(String kind:byKind.keySet())p.setString(i++,kind);
+            try(ResultSet rs=p.executeQuery()){while(rs.next()){
+                var row=byKind.get(rs.getString(1)).addObject();row.put("id",rs.getString(2));row.set("data",CareerAI.decode(rs.getString(3)));row.put("updatedAt",rs.getString(4));
+            }}
+        }
+        return output;
+    }
     // The workspace selectors need labels and metadata only. Keep document bodies out of this query.
     Map<String,Object> workspaceSummary(String owner) throws SQLException {
         String sql = """
@@ -513,6 +541,77 @@ public class DatabaseManager {
             }
             c.commit();
         }
+    }
+    private static int scoped(Connection c,String sql,Object... parameters)throws SQLException{
+        try(PreparedStatement p=c.prepareStatement(sql)){
+            for(int i=0;i<parameters.length;i++)p.setObject(i+1,parameters[i]);
+            return p.executeUpdate();
+        }
+    }
+    void renameResume(String owner,int id,String name)throws SQLException{
+        try(Connection c=connect()){
+            c.setAutoCommit(false);
+            if(scoped(c,"UPDATE resumes SET candidate_name=? WHERE owner=? AND id=?",name,owner,id)!=1)throw new IllegalArgumentException("Resume not found.");
+            scoped(c,"UPDATE career_records SET body=jsonb_set(body,'{name}',to_jsonb(?::text)) WHERE owner=? AND kind='version' AND record_key=?",name,owner,String.valueOf(id));
+            c.commit();
+        }
+    }
+    void deleteResume(String owner,int id)throws SQLException{
+        try(Connection c=connect()){
+            c.setAutoCommit(false);
+            String value=String.valueOf(id);
+            scoped(c,"DELETE FROM reports WHERE owner=? AND resume_id=?",owner,id);
+            scoped(c,"DELETE FROM match_history WHERE owner=? AND resume_id=?",owner,id);
+            scoped(c,"DELETE FROM career_records WHERE owner=? AND ((kind IN ('match','ats','advice') AND body->>'resumeId'=?) OR (kind='version' AND record_key=?))",owner,value,value);
+            scoped(c,"UPDATE career_records SET body=jsonb_set(body,'{resumeId}','\"\"'::jsonb) WHERE owner=? AND kind='application' AND body->>'resumeId'=?",owner,value);
+            scoped(c,"UPDATE career_records SET body=body-'originalId' WHERE owner=? AND kind='version' AND body->>'originalId'=?",owner,value);
+            if(scoped(c,"DELETE FROM resumes WHERE owner=? AND id=?",owner,id)!=1)throw new IllegalArgumentException("Resume not found.");
+            scoped(c,"DELETE FROM career_cache WHERE owner=?",owner);
+            c.commit();
+        }
+    }
+    void deleteJob(String owner,int id)throws SQLException{
+        try(Connection c=connect()){
+            c.setAutoCommit(false);String value=String.valueOf(id);
+            scoped(c,"DELETE FROM match_history WHERE owner=? AND job_id=?",owner,id);
+            scoped(c,"DELETE FROM career_records WHERE owner=? AND kind IN ('application','advice') AND body->>'jobId'=?",owner,value);
+            // Preserve other opportunities in a comparison run.
+            scoped(c,"UPDATE career_records r SET body=jsonb_set(body,'{matches}',COALESCE((SELECT jsonb_agg(m) FROM jsonb_array_elements(r.body->'matches') m WHERE m->>'jobId'<>?),'[]'::jsonb)) WHERE owner=? AND kind='match' AND jsonb_typeof(body->'matches')='array'",value,owner);
+            scoped(c,"DELETE FROM career_records WHERE owner=? AND kind='match' AND body->'matches'='[]'::jsonb",owner);
+            if(scoped(c,"DELETE FROM jobs WHERE owner=? AND id=?",owner,id)!=1)throw new IllegalArgumentException("Job not found.");
+            scoped(c,"DELETE FROM career_cache WHERE owner=?",owner);c.commit();
+        }
+    }
+    void deleteAnalysis(String owner,String kind,String key)throws SQLException{
+        if(!List.of("ats","match","advice").contains(kind)||!key.matches("[A-Za-z0-9-]{1,80}"))throw new IllegalArgumentException("Invalid analysis selection.");
+        try(Connection c=connect()){
+            c.setAutoCommit(false);
+            if(scoped(c,"DELETE FROM career_records WHERE owner=? AND kind=? AND record_key=?",owner,kind,key)!=1)throw new IllegalArgumentException("Analysis not found.");
+            if(kind.equals("match"))scoped(c,"DELETE FROM match_history WHERE owner=? AND analysis_key=?",owner,key);
+            scoped(c,"DELETE FROM career_cache WHERE owner=?",owner);c.commit();
+        }
+    }
+    void deleteHistory(String owner,int id)throws SQLException{
+        try(Connection c=connect()){
+            if(scoped(c,"DELETE FROM match_history WHERE owner=? AND id=?",owner,id)!=1)throw new IllegalArgumentException("History entry not found.");
+        }
+    }
+    String exportCareerData(String owner)throws SQLException{
+        var result=CareerAI.JSON.createObjectNode();
+        try(Connection c=connect()){
+            c.setReadOnly(true);c.setAutoCommit(false);c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            try(PreparedStatement p=c.prepareStatement("SELECT handle,email FROM users WHERE username=?")){
+                p.setString(1,owner);
+                try(ResultSet rs=p.executeQuery()){if(rs.next()){var identity=result.putObject("identity");identity.put("username",java.util.Objects.toString(rs.getString(1),owner));identity.put("email",rs.getString(2));}}
+            }
+            for(String table:List.of("resumes","jobs","match_history","reports","career_records","career_cache")){
+                try(PreparedStatement p=c.prepareStatement("SELECT COALESCE(jsonb_agg(to_jsonb(t)-'owner'),'[]'::jsonb)::text FROM "+table+" t WHERE owner=?")){
+                    p.setString(1,owner);try(ResultSet rs=p.executeQuery()){rs.next();result.set(table,CareerAI.decode(rs.getString(1)));}
+                }
+            }
+            c.commit();
+        }
+        return result.toString();
     }
     void ensureAuthIdentity(String id,String email) throws SQLException {
         try(Connection c=connect();PreparedStatement p=c.prepareStatement("INSERT INTO users(username,email) VALUES(?,?) ON CONFLICT(username) DO UPDATE SET email=excluded.email WHERE users.password_hash IS NULL")){

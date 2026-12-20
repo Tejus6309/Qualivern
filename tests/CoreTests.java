@@ -193,6 +193,9 @@ public class CoreTests {
         rejects("Unsafe source URL rejected", IllegalArgumentException.class, () -> JobImport.validateLink("javascript:alert(1)"));
         check("Evidence matching normalizes line breaks", CareerAI.grounded("Clinical\nresearch coordinator", "clinical research coordinator"));
         check("Invented evidence rejected", !CareerAI.grounded("Clinical research coordinator", "Registered nurse"));
+        check("Tailoring cannot add an unverified numerical result", !CareerAI.preservesNumericEvidence("Built a dashboard", "Built a dashboard for 100 users"));
+        check("Tailoring cannot invent a percentage from a number", !CareerAI.preservesNumericEvidence("Built 5 components", "Improved output by 5%"));
+        check("Tailoring may preserve an existing numerical claim", CareerAI.preservesNumericEvidence("Built 5 components", "Created 5 components"));
         var reqs = CareerAI.array(CareerAI.decode("""
                 {"requirements":[{"label":"Clinical research","category":"experience","priority":"required","evidence":"Clinical research"},
                 {"label":"Data analysis","category":"skill","priority":"preferred","evidence":"Data analysis"},

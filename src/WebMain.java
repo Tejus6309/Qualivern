@@ -25,7 +25,10 @@ public class WebMain {
     private final Path webDirectory;
     private final String page;
     private final WindowLimit loginLimit=new WindowLimit(60,60), registrationLimit=new WindowLimit(12,60);
+    private final WindowLimit recoveryLimit=new WindowLimit(12,60);
+    private static final java.util.Set<String> PUBLIC_GUIDES=java.util.Set.of("/demo","/ats-checker","/resume-analyzer","/job-match","/resume-tailoring","/skill-gap-analysis","/interview-preparation","/career-roadmap","/privacy","/terms","/support","/methodology");
     private final java.util.concurrent.Semaphore heavyRequests=new java.util.concurrent.Semaphore(2,true);
+    private final java.util.Set<String> activeMutations=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> HEAVY=java.util.Set.of("/match","/career-profile","/career-advice","/extract","/ats-file","/ats-text","/job-import");
 
     public WebMain(Path webDirectory) throws IOException { this(webDirectory,DeploymentConfig.from(System.getenv(),null)); }
@@ -68,6 +71,9 @@ public class WebMain {
             }
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
+            if(method.equals("GET")&&path.length()>1&&path.endsWith("/")&&PUBLIC_GUIDES.contains(path.substring(0,path.length()-1))){
+                exchange.getResponseHeaders().set("Location",path.substring(0,path.length()-1));send(exchange,308,"text/plain","Moved permanently.");return;
+            }
             if(method.equals("GET")&&path.equals("/healthz")){
                 // The server only starts after schema initialization; this lightweight probe
                 // avoids recurring database and AI traffic or revealing configuration.
@@ -77,7 +83,7 @@ public class WebMain {
             if(method.equals("POST")&&(!deployment.allowsOrigin(host,exchange.getRequestHeaders().getFirst("Origin"),exchange.getRequestHeaders().getFirst("Sec-Fetch-Site"),port)||exchange.getRequestHeaders().getOrDefault("Origin",List.of()).size()>1)){
                 send(exchange,403,"text/plain","Submit requests from this website only.");return;
             }
-            boolean heavy=false;
+            boolean heavy=false;String mutationOwner=null;
             try {
                 if (method.equals("GET") && path.equals("/session")) {
                     sendUser(exchange, store.displayIdentity(currentOwner(exchange)));
@@ -98,13 +104,24 @@ public class WebMain {
                     }
                     return;
                 }
+                if(post&&List.of("/auth-recover","/auth-resend","/auth-reset").contains(path)){
+                    if(!recoveryLimit.take()){exchange.getResponseHeaders().set("Retry-After","60");send(exchange,429,"text/plain","Too many recovery requests. Try again in a minute.");return;}
+                    if(localTest){send(exchange,503,"text/plain","Email recovery requires the configured Supabase Auth service.");return;}
+                    if(!path.equals("/auth-resend")&&!Boolean.parseBoolean(System.getenv().getOrDefault("CAREER_RECOVERY_OTP_ENABLED","false"))){send(exchange,503,"text/plain","Email code recovery has not been configured for this deployment. Contact the maintainer.");return;}
+                    var form=readForm(exchange);
+                    String email=required(form,"email","Email",254);
+                    if(path.equals("/auth-reset"))auth.resetPassword(exchange,email,required(form,"code","Recovery code",10),form.getOrDefault("password",""));
+                    else auth.recover(email,path.equals("/auth-resend"));
+                    send(exchange,200,"application/json","{\"ok\":true}");return;
+                }
                 if (post && path.equals("/logout")) {
                     if(localTest) login.signOut(exchange); else auth.logout(exchange);
                     sendUser(exchange, "");
                     return;
                 }
+                boolean publicGuide=PUBLIC_GUIDES.contains(path);
                 boolean asset = method.equals("GET")
-                        && List.of("/", "/style.css", "/app.js", "/workspace.js", "/react-runtime.js", "/qualivern-hero.jpg").contains(path);
+                        && (publicGuide||List.of("/", "/style.css", "/app.js", "/workspace.js", "/react-runtime.js", "/qualivern-hero.jpg","/favicon.svg","/robots.txt","/sitemap.xml").contains(path));
                 // Only browser document requests receive the branded 404 shell. API routes
                 // keep their existing authentication and response semantics.
                 String accept = exchange.getRequestHeaders().getFirst("Accept");
@@ -120,15 +137,27 @@ public class WebMain {
                 }
                 if (method.equals("GET")) {
                     switch (path) {
-                        case "/" -> send(exchange, 200, "text/html", page);
-                        case "/style.css", "/app.js", "/workspace.js", "/react-runtime.js", "/qualivern-hero.jpg" ->
+                        case "/" -> servePublicPage(exchange,"home");
+                        case "/robots.txt", "/sitemap.xml" -> {
+                            Path file=webDirectory.resolve("public").resolve(path.substring(1));
+                            if(Files.isRegularFile(file))serveAsset(exchange,"/public"+path);
+                            else send(exchange,404,"text/plain","Build the public pages first.");
+                        }
+                        case "/style.css", "/app.js", "/workspace.js", "/react-runtime.js", "/qualivern-hero.jpg", "/favicon.svg" ->
                             serveAsset(exchange, path);
                         case "/workspace" -> send(exchange, 200, "application/json", json(store.workspaceSummary(owner)));
                         case "/history" -> send(exchange, 200, "application/json", json(store.getMatchHistory(owner)));
                         case "/career" -> send(exchange, 200, "application/json", careerRecords(owner,exchange.getRequestURI().getRawQuery()));
-                        default -> send(exchange, 404, "text/plain", "Page not found.");
+                        case "/career-export" -> send(exchange,200,"application/json",store.exportCareerData(owner));
+                        default -> {if(publicGuide)servePublicPage(exchange,path.substring(1));else send(exchange, 404, "text/plain", "Page not found.");}
                     }
                 } else if (post) {
+                    // Serialize protected mutations per owner on this instance. In particular,
+                    // deletion must not race an active analysis that could recreate records.
+                    if(!path.equals("/resume-preview")){
+                        if(!activeMutations.add(owner)){exchange.getResponseHeaders().set("Retry-After","5");send(exchange,409,"text/plain","Another request is still working in your account. Wait and check saved results before retrying.");return;}
+                        mutationOwner=owner;
+                    }
                     if(deployment.publicMode()&&HEAVY.contains(path)){if(!heavyRequests.tryAcquire()){exchange.getResponseHeaders().set("Retry-After","15");send(exchange,429,"text/plain","Analysis capacity is busy. Try again shortly.");return;}heavy=true;}
                     switch (path) {
                         case "/extract" -> extract(exchange);
@@ -137,6 +166,16 @@ public class WebMain {
                         case "/job-import" -> send(exchange, 200, "application/json", CareerAI.encode(JobImport.fetch(required(readForm(exchange),"url","Job URL",2000))));
                         case "/resume-preview" -> {var f=readForm(exchange);var resume=store.findResume(owner,savedId(required(f,"saved","Resume",12)),extractor);if(resume==null)throw new IllegalArgumentException("Choose a saved resume.");send(exchange,200,"application/json",CareerAI.encode(Map.of("name",resume.getCandidateName(),"text",resume.getResumeText())));}
                         case "/resume-save" -> {var form=readForm(exchange);form.put("save","yes");send(exchange,200,"application/json",CareerAI.encode(Map.of("id",selectResume(owner,form).getResumeId())));}
+                        case "/resume-rename" -> {var form=readForm(exchange);store.renameResume(owner,savedId(required(form,"id","Resume",12)),required(form,"name","Resume name",120));send(exchange,200,"application/json","{\"ok\":true}");}
+                        case "/resume-delete", "/job-delete", "/analysis-delete", "/history-delete" -> {
+                            var form=readForm(exchange);
+                            if(!"DELETE".equals(form.get("confirmation")))throw new IllegalArgumentException("Confirm deletion first.");
+                            if(path.equals("/resume-delete"))store.deleteResume(owner,savedId(required(form,"id","Resume",12)));
+                            else if(path.equals("/job-delete"))store.deleteJob(owner,savedId(required(form,"id","Job",12)));
+                            else if(path.equals("/history-delete"))store.deleteHistory(owner,savedId(required(form,"id","History entry",12)));
+                            else store.deleteAnalysis(owner,required(form,"kind","Analysis type",20),required(form,"id","Analysis",80));
+                            send(exchange,200,"application/json","{\"ok\":true}");
+                        }
                         case "/career-profile" -> send(exchange, 200, "application/json", careerProfile(owner,readForm(exchange)));
                         case "/career-advice" -> send(exchange, 200, "application/json", careerAdvice(owner,readForm(exchange)));
                         case "/career-application" -> send(exchange, 200, "application/json", careerApplication(owner,readForm(exchange)));
@@ -167,18 +206,24 @@ public class WebMain {
                 System.err.println("Supabase PostgreSQL error: " + error.getSQLState() + " (" + error.getErrorCode() + ")");
                 send(exchange, 500, "text/plain", "Could not access the database. Check your Supabase connection and try again.");
             } catch (IOException error) {
-                System.err.println(error.getMessage());
+                System.err.println("Request I/O failure: " + error.getClass().getSimpleName());
                 send(exchange, 500, "text/plain", "Could not read or write a local file. Check the project folder.");
             } catch (RuntimeException error) {
                 System.err.println("Unexpected request error: " + error.getClass().getSimpleName());
                 send(exchange, 500, "text/plain", "Something went wrong. Please try again.");
-            } finally {if(heavy)heavyRequests.release();}
+            } finally {if(heavy)heavyRequests.release();if(mutationOwner!=null)activeMutations.remove(mutationOwner);}
         }
     }
 
     private String currentOwner(HttpExchange exchange) throws SQLException { return localTest ? login.currentUser(exchange) : auth.current(exchange); }
     private void sendUser(HttpExchange exchange, String username) throws IOException {
         send(exchange, 200, "application/json", json(Map.of("username", username)));
+    }
+    private void servePublicPage(HttpExchange exchange,String slug)throws IOException{
+        // Only fixed allowlisted slugs are passed here. Never resolve arbitrary user input.
+        Path html=webDirectory.resolve("public").resolve(slug+".html");
+        if(!Boolean.parseBoolean(System.getenv().getOrDefault("CAREER_DEV_MODE","false"))&&Files.isRegularFile(html))serveAsset(exchange,"/public/"+slug+".html");
+        else send(exchange,200,"text/html",page);
     }
 
     private void extract(HttpExchange exchange) throws IOException {
@@ -298,9 +343,10 @@ public class WebMain {
             job.setRequiredSkills(labels); history.add(new MatchResult(job,resume,matched,missing,score));
         }
         output.sort(java.util.Comparator.comparingDouble(r->-((Number)r.get("progress")).doubleValue()));
-        if(shouldSave)store.saveResume(owner,resume); store.saveMatches(owner,history);
+        String analysisKey=java.util.UUID.randomUUID().toString();
+        if(shouldSave)store.saveResume(owner,resume);
         var result=Map.of("resumeId",resume.getResumeId(),"name",resume.getCandidateName(),"skills",skills,"profile",profile,"matches",output,"previewText",resume.getResumeText());
-        var archive=new HashMap<String,Object>(result); archive.remove("previewText"); archive.remove("profile"); store.saveCareerRecord(owner,"match",java.util.UUID.randomUUID().toString(),CareerAI.encode(archive));
+        var archive=new HashMap<String,Object>(result); archive.remove("previewText"); archive.remove("profile"); store.saveMatches(owner,history,analysisKey,CareerAI.encode(archive));
         return CareerAI.encode(result);
     }
 
@@ -331,10 +377,10 @@ public class WebMain {
 
     private String careerRecords(String owner,String query) throws SQLException {
         Map<String,String> kinds=Map.of("profile","profile","applications","application","matches","match","advice","advice","versions","version","ats","ats");
-        var result=new HashMap<String,Object>();
-        if(query==null||query.isBlank()){for(var e:kinds.entrySet())result.put(e.getKey(),store.careerRecords(owner,e.getValue()));}
-        else for(String name:query.split(",")){if(!kinds.containsKey(name))throw new IllegalArgumentException("Unknown career record type.");result.put(name,store.careerRecords(owner,kinds.get(name)));}
-        return CareerAI.encode(result);
+        if(query==null||query.isBlank())return CareerAI.encode(store.careerRecordsBatch(owner,kinds));
+        var chosen=new java.util.LinkedHashMap<String,String>();
+        for(String name:query.split(",")){if(!kinds.containsKey(name))throw new IllegalArgumentException("Unknown career record type.");chosen.put(name,kinds.get(name));}
+        return CareerAI.encode(store.careerRecordsBatch(owner,chosen));
     }
     private String careerProfile(String owner, Map<String,String> form) throws SQLException {
         if(form.containsKey("profile")){
@@ -402,7 +448,8 @@ public class WebMain {
         var result=ai.ask(owner,operation+(mode.equals("tailor")?"":" Return {items:[{title,detail,evidence}]} maximum 20. Evidence is a verbatim excerpt from resume or job, or empty if not available."),input,n->{
             for(var item:CareerAI.array(n,mode.equals("tailor")?"edits":"items",20)){
                 if(mode.equals("tailor")){
-                    if(!CareerAI.grounded(resume.getResumeText(),CareerAI.string(item,"original",4000))||CareerAI.string(item,"replacement",4000).isBlank()||CareerAI.string(item,"reason",1500).isBlank())throw new IllegalArgumentException("AI proposed an unsupported edit. Retry.");
+                    String original=CareerAI.string(item,"original",4000),replacement=CareerAI.string(item,"replacement",4000);
+                    if(!CareerAI.grounded(resume.getResumeText(),original)||replacement.isBlank()||!CareerAI.preservesNumericEvidence(original,replacement)||CareerAI.string(item,"reason",1500).isBlank())throw new IllegalArgumentException("AI proposed an unsupported edit or new numeric claim. Retry or edit your resume manually.");
                 }else{
                     String evidence=CareerAI.string(item,"evidence",1500);
                     if(CareerAI.string(item,"title",250).isBlank()||CareerAI.string(item,"detail",4000).isBlank()||(!evidence.isBlank()&&!CareerAI.grounded(resume.getResumeText(),evidence)&&!CareerAI.grounded(job.getJobDescription(),evidence)))throw new IllegalArgumentException("AI returned unsupported advice. Retry.");
@@ -536,7 +583,7 @@ public class WebMain {
         boolean gzip = asset.compressed()!=null && encoding!=null &&
             java.util.Arrays.stream(encoding.split(",")).anyMatch(token -> token.trim().equalsIgnoreCase("gzip"));
         if (gzip) headers.set("Content-Encoding","gzip");
-        String type = path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".css") ? "text/css" : "text/javascript";
+        String type = path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".xml") ? "application/xml; charset=utf-8" : path.endsWith(".txt") ? "text/plain; charset=utf-8" : "text/javascript";
         sendBytes(exchange,200,type,gzip ? asset.compressed() : asset.raw(),cache);
     }
 

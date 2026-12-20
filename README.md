@@ -10,7 +10,7 @@ main analysis workflow. The previous keyword matcher remains for legacy unit tes
   accordion navigation, focused sign-in and account creation screens, and
   branded not-found pages. The single warm ivory theme uses royal blue for
   primary actions and mustard, vermilion and periwinkle for distinct tool families.
-  The compressed editorial hero photograph is served locally.
+  The editorial photograph is served locally and lazy-loaded below the interactive product preview.
 - Save and preview pasted or text-based PDF/DOCX resumes; extract a draft profile
   across any industry and review/edit it before saving. No OCR for scanned files.
 - Import public Greenhouse and Lever postings via their published APIs; save an
@@ -171,3 +171,22 @@ Use Job match separately for keyword/qualification relevance. Diagnostic reports
 are saved under the authenticated owner in Supabase career_records (kind ats);
 the original document bytes and the current extracted-text preview are not
 saved by this checker. No schema change or additional API key is required.
+
+## Production polish update
+
+- Interactive, fictional guest demo at /demo with two sample job descriptions,
+  calculated compatibility, ATS text checklist, skills, example edits, roadmap
+  and interview practice. The demo is client-only and makes no AI or workspace API requests.
+- Public tool guides, privacy, usage terms, methodology and support content are
+  prerendered by npm run build. Public URLs have unique metadata, a sitemap and
+  favicon. See docs/RENDER_DEPLOYMENT.md for canonical origin configuration.
+- Email verification resend and secure email-code password recovery are available
+  through the auth provider. **Recovery must be configured before enabling it:** set
+  the Supabase reset-password email template to include the token code
+  {{ .Token }}, provide the #reset URL, then set CAREER_RECOVERY_OTP_ENABLED=true.
+- Resume names, individual deletion, JSON data export, application filtering and
+  sorting, and contextual next actions use actual workspace data.
+- Run npm run test:browser for the isolated Chrome smoke suite (set CHROME_PATH
+  if Chrome is not on the default path). It uses synthetic responses and does not
+  exercise live Supabase or AI. See docs/QUALITY_UPGRADE.md for verification and
+  remaining production requirements.

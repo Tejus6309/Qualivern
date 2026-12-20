@@ -46,7 +46,7 @@ async function start() {
     await frontend.watch();
     const backend = spawn(java, [
       '-cp', classpath, 'WebMain', port,
-    ], { cwd: root, stdio: 'inherit' });
+    ], { cwd: root, stdio: 'inherit', env:{...process.env,CAREER_DEV_MODE:'true'} });
     const stop = () => { if (backend.exitCode === null && !backend.killed) backend.kill(); };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);

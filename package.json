@@ -7,6 +7,7 @@
     "build": "node scripts/build.mjs",
     "test:unit": "node scripts/test-unit.mjs",
     "test:integration": "npm run build && node scripts/verify.mjs",
+    "test:browser": "npm run build && node scripts/browser-smoke.cjs",
     "test": "npm run test:unit && npm run test:integration"
   },
   "dependencies": {

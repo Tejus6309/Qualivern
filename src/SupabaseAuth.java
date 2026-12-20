@@ -95,6 +95,35 @@ final class SupabaseAuth {
         try{if(!token.isEmpty())request("POST","logout?scope=local",token,key,null);}
         finally{cookie(exchange,"",0);}
     }
+    private static String recoveryEmail(String value){
+        String email=value.strip();
+        if(email.length()>254||!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new IllegalArgumentException("Enter a valid email address.");
+        return email;
+    }
+    void recover(String email,boolean resend){
+        email=recoveryEmail(email);
+        Response r=request("POST",resend?"resend":"recover","",key,resend?Map.of("email",email,"type","signup"):Map.of("email",email));
+        if(r.status==429)throw new IllegalArgumentException("Too many email requests. Try again later.");
+        if(r.status>=500)throw new IllegalArgumentException("Email delivery is temporarily unavailable. Try again later.");
+        // Do not disclose whether the supplied address belongs to an existing account.
+    }
+    void resetPassword(HttpExchange exchange,String email,String code,String password){
+        email=recoveryEmail(email);
+        if(!code.matches("[0-9]{6,10}"))throw new IllegalArgumentException("Enter the recovery code from your email.");
+        if(password.length()<8||password.length()>128||password.isBlank())throw new IllegalArgumentException("Use a password with 8 to 128 characters.");
+        // The provider verifies the single-use recovery OTP, not an arbitrary access token.
+        // Neither the provider token nor the new password is persisted by this application.
+        Response verified=request("POST","verify","",key,Map.of("email",email,"token",code,"type","recovery"));
+        if(verified.status==429)throw new IllegalArgumentException("Too many recovery attempts. Wait before trying again.");
+        if(verified.status>=500)throw new IllegalArgumentException("Account recovery is temporarily unavailable. Try again later.");
+        String token=verified.body.path("access_token").asText();
+        if(verified.status>=400||!token.matches("[A-Za-z0-9_.-]{20,3800}"))throw new IllegalArgumentException("The recovery code is invalid or expired. Request another code.");
+        Response updated=request("PUT","user",token,key,Map.of("password",password));
+        if(updated.status>=400)throw new IllegalArgumentException("Password could not be changed. Request a new code and choose a different password.");
+        try{request("POST","logout?scope=global",token,key,null);}
+        catch(IllegalArgumentException ignored){System.err.println("Password reset succeeded but provider session revocation could not be confirmed.");}
+        finally{cookie(exchange,"",0);}
+    }
     boolean canDelete(){return !service.isBlank();}
     void deleteAccount(String owner){
         if(service.isBlank())throw new IllegalArgumentException("Account deletion requires the server-side SUPABASE_SERVICE_ROLE_KEY.");
