@@ -8,8 +8,8 @@ main analysis workflow. The previous keyword matcher remains for legacy unit tes
 
 - Responsive public landing page, shared service mega menu with mobile
   accordion navigation, focused sign-in and account creation screens, and
-  branded not-found pages. The single midnight/cobalt theme uses citron for
-  primary actions and distinct colors for resume, job and career tools.
+  branded not-found pages. The single warm ivory theme uses royal blue for
+  primary actions and mustard, vermilion and periwinkle for distinct tool families.
   The compressed editorial hero photograph is served locally.
 - Save and preview pasted or text-based PDF/DOCX resumes; extract a draft profile
   across any industry and review/edit it before saving. No OCR for scanned files.

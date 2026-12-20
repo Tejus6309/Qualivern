@@ -35,7 +35,7 @@ export function Landing({ username, route, Icon, onLogout, signingOut }) {
           </div>
         </div>
         <div className="identity-art">
-          <div className="hero-photo identity-art-image"><img src="/qualivern-hero.jpg" width="1200" height="900" alt="Resume documents with a vivid green directional tab on a cobalt blue studio surface" fetchPriority="high"/></div>
+          <div className="hero-photo identity-art-image"><img src="/qualivern-hero.jpg" width="1200" height="900" alt="Cream resume documents with a vermilion directional tab on a royal blue studio surface" fetchPriority="high"/></div>
           <div className="identity-art-rail"><span><Icon name="document" size={19}/>Resume</span><Icon name="arrow" size={16}/><span><Icon name="target" size={19}/>Opportunity</span><Icon name="arrow" size={16}/><span><Icon name="chart" size={19}/>Next steps</span></div>
         </div>
       </section>
