@@ -61,6 +61,10 @@ function Icon({ name, size = 20, ...props }) {
     shield: <><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6z"/><path d="m9 12 2 2 4-4"/></>,
     clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     list: <><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></>,
+    moon: <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></>,
+    minus: <path d="M5 12h14"/>,
+    settings: <><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name] || paths.document}</svg>;
 }
@@ -68,7 +72,7 @@ function Icon({ name, size = 20, ...props }) {
 function Brand({ compact = false }) {
   return <a className="brand" href="#overview" aria-label="Smart Resume Analyzer And Job Matcher">
     <span className="brand-symbol"><Icon name="logo" size={25}/></span>
-    {!compact && <span className="brand-copy"><strong>smart<span>resume</span><i>.</i></strong><small>Resume &amp; job matcher</small></span>}
+    {!compact && <span className="brand-copy"><strong>Smart<span>Resume</span><i>.</i></strong><small>Career intelligence</small></span>}
   </a>;
 }
 function Button({ children, icon, variant = 'primary', className = '', ...props }) {
@@ -100,63 +104,136 @@ function Skeleton({ rows = 3 }) {
   return <div className="skeleton-list" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton"/>)}</div>;
 }
 
-function Shell({ username, page, onLogout, signingOut, children }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobile, setMobile] = useState(false);
-  useEffect(() => { setMobile(false); }, [page]);
+function getPreference(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function savePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* Storage may be blocked. */ }
+}
+function useTheme() {
+  const [theme, setTheme] = useState(() => getPreference('sr-theme') === 'dark' || (!getPreference('sr-theme') && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light');
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  return [theme, () => { const next = theme === 'dark' ? 'light' : 'dark'; savePreference('sr-theme', next); setTheme(next); }];
+}
+function ThemeSwitch({ theme, onToggle }) {
+  return <button type="button" className="icon-btn theme-toggle" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19}/></button>;
+}
+function Shell({ username, page, onLogout, signingOut, children, theme, onToggleTheme }) {
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 900px)').matches);
+  const [desktopOpen, setDesktopOpen] = useState(() => (getPreference('sr-navigation') || (matchMedia('(min-width: 1440px)').matches ? 'open' : 'closed')) === 'open');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const drawer = useRef(null), toggle = useRef(null);
+  const open = compact ? mobileOpen : desktopOpen;
+  function closeNavigation(restoreFocus = true) {
+    if (compact) setMobileOpen(false);
+    else { setDesktopOpen(false); savePreference('sr-navigation', 'closed'); }
+    if (restoreFocus) requestAnimationFrame(() => toggle.current?.focus());
+  }
+  function toggleNavigation() {
+    if (open) closeNavigation();
+    else if (compact) setMobileOpen(true);
+    else { setDesktopOpen(true); savePreference('sr-navigation', 'open'); }
+  }
   useEffect(() => {
-    if (!mobile) return;
-    const close = event => { if (event.key === 'Escape') setMobile(false); };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [mobile]);
-  return <div className={'shell ' + (collapsed ? 'sidebar-collapsed ' : '') + (mobile ? 'mobile-open' : '')}>
+    const query = matchMedia('(max-width: 900px)');
+    function resize(event) { setCompact(event.matches); setMobileOpen(false); }
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => { setMobileOpen(false); }, [page]);
+  useEffect(() => {
+    if (!open) return;
+    if (compact) drawer.current?.querySelector('.drawer-close')?.focus();
+    const oldOverflow = document.body.style.overflow;
+    if (compact) document.body.style.overflow = 'hidden';
+    const handleKey = event => {
+      if (event.key === 'Escape') closeNavigation();
+      if (compact && event.key === 'Tab' && drawer.current) {
+        const items = [...drawer.current.querySelectorAll('button:not([disabled]), a[href]')];
+        const first = items[0], last = items.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => { window.removeEventListener('keydown', handleKey); if (compact) document.body.style.overflow = oldOverflow; };
+  }, [open, compact]);
+  const navigate = () => { if (compact) closeNavigation(); };
+  return <div className={'shell' + (open ? ' drawer-open' : '') + (compact && open ? ' mobile-open' : '')}>
     <a href="#main-content" className="skip-link" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    {mobile && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setMobile(false)}/>}
-    <aside className="sidebar" aria-label="Sidebar">
-      <button type="button" className="icon-btn collapse-toggle" title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} aria-controls="sidebar-navigation" onClick={() => setCollapsed(value => !value)}><Icon name="chevron" size={17}/></button>
-      <div className="sidebar-brand"><Brand compact={collapsed && !mobile}/><button type="button" className="icon-btn mobile-close" aria-label="Close navigation" onClick={() => setMobile(false)}><Icon name="close"/></button></div>
-      <nav id="sidebar-navigation" className="nav" aria-label="Main navigation">
-        <a href="#analysis" className="nav-create" title="New analysis"><Icon name="plus" size={19}/><span>New analysis</span><Icon name="arrow" size={16}/></a>
-        {[['Workspace',navigation.slice(0,5)],['Job intelligence',navigation.slice(5,8)],['Career development',navigation.slice(8,13)],['Account',navigation.slice(13)]].map(([group,items])=><div key={group}><p className="nav-label">{group}</p>{items.map(([key,label,icon])=><a key={key} href={'#'+key} className={'nav-link '+(page===key?'active':'')} aria-current={page===key?'page':undefined} title={label}><Icon name={icon} size={19}/><span>{label}</span></a>)}</div>)}
+    <div className="mobile-overlay" aria-hidden="true" onClick={() => closeNavigation()}/>
+    <aside ref={drawer} id="workspace-drawer" className="sidebar" aria-label="Workspace navigation" role={compact && open ? 'dialog' : undefined} aria-modal={compact && open ? true : undefined} inert={!open}>
+      <div className="sidebar-brand" onClick={event=>{if(event.target.closest('a'))navigate();}}><Brand/><button type="button" className="icon-btn drawer-close" aria-label="Close navigation" onClick={() => closeNavigation()}><Icon name="close" size={20}/></button></div>
+      <nav className="nav" aria-label="Main navigation" onClick={event => { if (event.target.closest('a')) navigate(); }}>
+        {[['Workspace',navigation.slice(0,5)],['Job intelligence',navigation.slice(5,8)],['Career development',navigation.slice(8,13)],['Account',navigation.slice(13)]].map(([group,items])=><div key={group}><p className="nav-label">{group}</p>{items.map(([key,label,icon])=><a key={key} href={'#'+key} className={'nav-link '+(page===key?'active':'')} aria-current={page===key?'page':undefined}><Icon name={key==='settings'?'settings':icon} size={18}/><span>{label}</span>{page===key&&<span className="nav-active-mark"/>}</a>)}</div>)}
       </nav>
-      <div className="sidebar-bottom"><div className="profile"><div className="profile-summary" title={username + " - Career workspace"}><span className="avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span><span className="profile-name"><strong>{username}</strong><small>Career workspace</small></span></div></div><button className="nav-link logout-link" onClick={onLogout} disabled={signingOut} title="Sign out"><Icon name="logout"/><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button></div>
+      <div className="sidebar-bottom"><button className="nav-link logout-link" onClick={onLogout} disabled={signingOut}><Icon name="logout" size={18}/><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button></div>
     </aside>
-    <div className="shell-content">
-      <header className="workspace-bar"><button type="button" className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobile} onClick={() => setMobile(true)}><Icon name="menu"/></button><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14}/><strong>{titles[page]}</strong></div><span className="workspace-user"><span className="mini-avatar" aria-hidden="true">{username.slice(0,1).toUpperCase()}</span><span>{username}</span></span></header>
-      <main className="main-content" id="main-content" tabIndex={-1}>{children}</main>
+    <div className="shell-content" inert={compact && open}>
+      <header className="workspace-bar"><div className="workspace-left"><button ref={toggle} type="button" className="icon-btn drawer-toggle" aria-label={open?'Close navigation':'Open navigation'} title={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-drawer" onClick={toggleNavigation}><Icon name={open?'collapse':'menu'} size={21}/></button><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={14}/><strong>{titles[page]}</strong></div></div><div className="workspace-actions"><ThemeSwitch theme={theme} onToggle={onToggleTheme}/><a href="#profile" className="workspace-user" title="My profile" aria-label="My profile"><span className="mini-avatar" aria-hidden="true">{username.slice(0,1).toUpperCase()}</span><span>{username}</span></a></div></header>
+      <main className="main-content" id="main-content" tabIndex={-1} data-page={page}>{children}</main>
     </div>
   </div>;
 }
 
-function Auth({ request, onSuccess, onNotice, notice }) {
+function AuthShowcase() {
+  const [demoScore, setDemoScore] = useState(75);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 900px)').matches) return;
+    setDemoScore(0);
+    let frame, start;
+    const animate = now => {
+      start ??= now;
+      const fraction = Math.min(1, (now-start)/1200);
+      setDemoScore(Math.round(75 * (1-Math.pow(1-fraction,3))));
+      if (fraction < 1) frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <section className="auth-visual" aria-label="Example of resume analysis">
+    <div className="visual-grid" aria-hidden="true"/><div className="visual-glow" aria-hidden="true"/>
+    <div className="auth-visual-copy"><h1>Turn your experience<br/>into <em>opportunity.</em></h1><p>Understand your resume, find the roles that fit, and take the next step with clarity.</p></div>
+    <div className="auth-showcase"><div className="demo-document" aria-hidden="true"><div className="doc-top"><Icon name="document" size={19}/><span>Resume.pdf</span><Icon name="check" size={15}/></div><div className="doc-paper"><div className="doc-avatar">AM</div><strong>Alex Morgan</strong><small>Software developer</small><div className="doc-rule"/><b>Experience</b><i/><i/><i className="short"/><b>Core skills</b><div className="demo-skill-lines"><span>React</span><span>JavaScript</span><span>Git</span></div><b>Education</b><i/><i className="short"/><div className="doc-scan-line"/></div></div>
+      <div className="auth-demo"><div className="demo-top"><span><Icon name="scan" size={16}/> Qualification match</span><small>Example report</small></div><div className="demo-role"><div><strong>Frontend developer</strong><small>Role compatibility</small></div><span className="demo-status"><Icon name="check" size={13}/> Complete</span></div>
+      <Score value={demoScore}/><div className="demo-data"><div><strong>3</strong><span>Matched skills</span></div><div><strong>1</strong><span>Skill to address</span></div></div><div className="demo-checks"><span><Icon name="check" size={13}/> JavaScript</span><span><Icon name="check" size={13}/> React</span><span><Icon name="check" size={13}/> Git</span><span><Icon name="alert" size={13}/> SQL</span></div>
+      <div className="demo-insight"><span className="demo-insight-icon"><Icon name="target" size={20}/></span><div><strong>Next step identified</strong><small>Build evidence of SQL experience</small></div></div></div>
+    </div>
+  </section>;
+}
+
+function Auth({ request, onSuccess, onNotice, notice, theme, onToggleTheme }) {
   const [register, setRegister] = useState(false);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false), [passwordTouched, setPasswordTouched] = useState(false);
+  const emailError = emailTouched && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter a valid email address.' : '';
+  const passwordError = passwordTouched && password.length < 8 ? 'Enter at least 8 characters.' : '';
+  const strength = password.length < 8 ? (password ? 1 : 0) : Math.min(4, 2 + Number(password.length >= 12) + Number(/[A-Z]/.test(password)&&/[a-z]/.test(password)&&/[^a-zA-Z]/.test(password)));
+  const switchMode = value => { setRegister(value); setError(null); setVisible(false); setPassword(''); setPasswordTouched(false); setEmailTouched(false); onNotice(null); };
   async function submit(event) {
     event.preventDefault(); if (busy) return;
+    setEmailTouched(true); setPasswordTouched(true);
+    if (!event.currentTarget.checkValidity()) return;
     const form = new URLSearchParams(new FormData(event.currentTarget));
     setBusy(true); setError(null); onNotice(null);
     try { const session = await request(register ? '/register' : '/login', form); onSuccess(session.username); }
     catch (e) { setError({ message: e.message, error: !e.message.startsWith("Check your email") }); }
     finally { setBusy(false); }
   }
-  return <div className="auth-shell"><section className="auth-visual"><Brand/>
-    <div className="auth-hero"><h1>A clearer path<br/>to the <em>right role.</em></h1><p>Compare your resume against the jobs you want. Understand what matches, what’s missing, and where to focus next.</p>
-      <div className="auth-demo"><div className="demo-top"><span><Icon name="document" size={17}/> Resume analysis</span><small>Example report</small></div>
-        <div className="demo-role"><div><strong>Software developer</strong><small>Alex Morgan · Sample resume</small></div><span className="demo-status"><Icon name="check" size={14}/> Complete</span></div>
-        <Score value={75}/><div className="demo-data"><div><strong>3</strong><span>Matched skills</span></div><div><strong>1</strong><span>Skill to address</span></div></div>
-        <div className="demo-checks"><span><Icon name="check" size={15}/> JavaScript</span><span><Icon name="check" size={15}/> Git</span><span><Icon name="check" size={15}/> React</span><span><Icon name="alert" size={15}/> SQL</span></div>
-      </div>
-    </div><p className="auth-footer"><Icon name="shield" size={16}/> A private workspace for your career documents</p></section>
-    <section className="auth-form-side"><div className="auth-top"><span className="auth-mobile-brand"><Brand/></span><span className="auth-switch-top">{register ? 'Already registered?' : 'New to Smart Resume?'} <button type="button" className="plain-action" onClick={() => { setRegister(!register); setError(null); setVisible(false); }} disabled={busy}>{register ? 'Sign in' : 'Create account'} <Icon name="arrow" size={15}/></button></span></div><div className="auth-form-wrap"><span className="auth-form-mark"><Icon name={register ? 'plus' : 'logo'} size={28}/></span><h2>{register ? 'Create an account.' : 'Welcome back.'}</h2><p className="auth-description">{register ? 'Start comparing your resume with the roles you want.' : 'Sign in to pick up where you left off.'}</p><Notice notice={notice}/>
-    <form className="form-stack" onSubmit={submit} key={register ? 'register' : 'login'}>
-      <label htmlFor="username">Email address</label><input id="username" name="username" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required/>
-      <label htmlFor="password">Password</label><div className="password-field"><input id="password" name="password" placeholder="Enter your password" type={visible ? 'text' : 'password'} minLength={8} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} required/><button type="button" className="icon-btn" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}><Icon name={visible ? 'eyeOff' : 'eye'} size={19}/></button></div>
-      {register && <small className="field-hint">Use at least 8 characters. Check your email to confirm your account.</small>}
-      <Notice notice={error}/><Button type="submit" disabled={busy} className="wide-btn" icon={busy ? undefined : 'arrow'}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</Button>
-    </form></div><p className="auth-bottom">Smart Resume Analyzer &amp; Job Matcher</p></section></div>;
+  return <div className="auth-shell"><section className="auth-form-side">
+    <div className="auth-top"><Brand/><ThemeSwitch theme={theme} onToggle={onToggleTheme}/></div>
+    <div className="auth-form-wrap"><div className="auth-mode" role="group" aria-label="Authentication"><button type="button" className={!register?'active':''} aria-pressed={!register} disabled={busy} onClick={()=>switchMode(false)}>Sign in</button><button type="button" className={register?'active':''} aria-pressed={register} disabled={busy} onClick={()=>switchMode(true)}>Create account</button></div>
+      <div className="auth-form-content" key={register?'register':'login'}><h2>{register ? 'Build your future.' : 'Welcome back.'}</h2><p className="auth-description">{register ? 'Create your account and start making informed career decisions.' : 'Sign in to continue your career journey.'}</p><Notice notice={notice}/>
+      <form className="form-stack" onSubmit={submit}>
+        <div className="auth-field"><label htmlFor="username">Email address</label><input id="username" name="username" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required value={email} onChange={e=>setEmail(e.target.value)} onBlur={()=>setEmailTouched(true)} onInvalid={()=>setEmailTouched(true)} aria-invalid={!!emailError} aria-describedby={emailError?'email-error':undefined}/>{emailError&&<small id="email-error" className="field-error">{emailError}</small>}</div>
+        <div className="auth-field"><label htmlFor="password">Password</label><div className="password-field"><input id="password" name="password" placeholder="Enter your password" type={visible ? 'text' : 'password'} minLength={8} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} required value={password} onChange={e=>setPassword(e.target.value)} onBlur={()=>setPasswordTouched(true)} onInvalid={()=>setPasswordTouched(true)} aria-invalid={!!passwordError} aria-describedby={register?'password-strength':passwordError?'password-error':undefined}/><button type="button" className="icon-btn" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}><Icon name={visible ? 'eyeOff' : 'eye'} size={19}/></button></div>{passwordError&&<small id="password-error" className="field-error">{passwordError}</small>}</div>
+        {register && <div id="password-strength" className={'password-strength strength-'+strength}><div className="strength-bars" aria-hidden="true">{[1,2,3,4].map(n=><span className={n<=strength?'filled':''} key={n}/>)}</div><div className="strength-caption"><span>{['Use at least 8 characters','Too short','Fair strength','Good strength','Strong password'][strength]}</span><span>{strength ? strength+'/4' : ''}</span></div><small className="field-hint">Check your email to confirm your account.</small></div>}
+        <Notice notice={error}/><Button type="submit" disabled={busy} className="wide-btn auth-submit" icon={busy ? undefined : 'arrow'}>{busy ? <><span className="spinner"/> Please wait…</> : register ? 'Create account' : 'Sign in'}</Button>
+      </form></div>
+    </div><div className="auth-bottom"><Icon name="shield" size={15}/> Secure career workspace</div></section><AuthShowcase/></div>;
 }
 
 function Score({ value, large = false }) {
@@ -174,11 +251,16 @@ function ScoreBadge({ value, exact = false }) {
 function Progress({ value, label = 'Match score' }) {
   return <progress className={'progress ' + scoreTone(value)} aria-label={value === null ? label + ' unavailable' : label} max={100} value={value ?? 0}/>;
 }
+function DocumentPreview({ text, label = 'Extracted resume text' }) {
+  const [zoom, setZoom] = useState(100);
+  return <div className="preview-workspace"><div className="preview-toolbar"><span><Icon name="document" size={16}/> Extracted text</span><div className="zoom-controls" role="group" aria-label="Document zoom"><button type="button" className="icon-btn" aria-label="Zoom out" disabled={zoom<=80} onClick={()=>setZoom(v=>v-20)}><Icon name="minus" size={16}/></button><button type="button" className="zoom-value" aria-label="Reset zoom" onClick={()=>setZoom(100)}>{zoom}%</button><button type="button" className="icon-btn" aria-label="Zoom in" disabled={zoom>=160} onClick={()=>setZoom(v=>v+20)}><Icon name="plus" size={16}/></button></div></div><div className={'document-preview zoom-'+zoom} tabIndex={0} aria-label={label}>{text}</div></div>;
+}
 function Skills({ items, type = 'neutral' }) {
   return items.length ? <div className="skill-tags">{items.map(skill => <span key={skill} className={'skill ' + type}>{type === 'success' && <Icon name="check" size={12}/>} {skill}</span>)}</div> : <span className="muted">None</span>;
 }
 function TrendChart({ rows, average }) {
   if (!rows.length) return <Empty icon="chart" title="No score trends yet">Complete an analysis with recognized job skills to see your match score history.</Empty>;
+  if (rows.length === 1) return <div className="single-trend"><div className="chart-stat"><strong>{displayScore(rows[0].score, 1)}</strong><span>Latest recorded match</span></div><Progress value={rows[0].score} label="Latest recorded match"/><p>{rows[0].title}{rows[0].company ? ' · '+rows[0].company : ''}</p><small className="muted">Complete another analysis to see your trend over time.</small></div>;
   const width = 580, height = 190, x0 = 36, y0 = 10, chartW = 522, chartH = 142;
   const coordinates = rows.map((r, i) => [x0 + (rows.length === 1 ? chartW / 2 : chartW * i / (rows.length - 1)), y0 + chartH * (1 - r.score / 100)]);
   const path = coordinates.map(([x,y], i) => (i ? 'L' : 'M') + x + ',' + y).join(' ');
@@ -189,17 +271,19 @@ function TrendChart({ rows, average }) {
     {rows.length > 1 && <path d={area} fill="var(--chart-fill)"/>}<path d={path} fill="none" stroke="var(--chart-turquoise)" strokeWidth="2.7" strokeLinejoin="round"/>
     {coordinates.map(([x,y], i) => <circle key={i} cx={x} cy={y} r="4.5" className="chart-point"><title>{rows[i].time + ': ' + displayScore(rows[i].score, 2)}</title></circle>)}
     {coordinates.filter((_,i) => i === 0 || i === coordinates.length - 1 || coordinates.length > 4 && i === Math.floor(coordinates.length / 2)).map(([x], i, arr) => <text key={x} x={x} y={height-10} textAnchor={i === 0 && arr.length > 1 ? 'start' : i === arr.length-1 && arr.length > 1 ? 'end' : 'middle'}>{rows[coordinates.findIndex(p => p[0] === x)].time.slice(0,10)}</text>)}
-  </svg><div className="chart-legend"><span/> Recent numeric match scores <small>Oldest to newest</small></div></div>;
+  </svg><div className="chart-mobile-summary">{rows.slice(-4).map((row,i)=><div key={row.id+':'+i}><div><span>{row.time.slice(0,10)}</span><strong>{displayScore(row.score)}</strong></div><Progress value={row.score} label={'Match score on '+row.time.slice(0,10)}/></div>)}</div><div className="chart-legend"><span/> Recent numeric match scores <small>Oldest to newest</small></div></div>;
 }
-function Metrics({ stats, workspace, history, notice }) {
+function Metrics({ stats, workspace, history, notice, records, careerError }) {
+  const latestAts = records?.ats?.[0]?.data;
   const metrics = [
-    ['Saved resumes', stats.resumes, 'document', 'blue', 'Available for reuse'],
-    ['Job descriptions', stats.jobs, 'briefcase', 'turquoise', 'In your workspace'],
-    ['Average alignment', displayScore(stats.average, 1), 'target', 'green', 'Across scored analyses'],
-    ['Analyses completed', stats.analyses, 'chart', 'amber', 'Recorded comparisons'],
+    ['Resume readiness', latestAts?.score != null ? latestAts.score + '/100' : 'Not checked', 'shield', latestAts ? 'Latest ATS estimate' : 'Run an ATS scan', records, 'ats'],
+    ['Average job match', displayScore(stats.average, 1), 'target', 'Across scored comparisons', history, 'history'],
+    ['Saved resumes', stats.resumes, 'document', 'Ready to reuse', workspace, 'resumes'],
+    ['Tracked applications', records?.applications?.length ?? 0, 'briefcase', 'Your application pipeline', records, 'tracker'],
   ];
-  return <div className="metrics-grid">{metrics.map(([label, value, icon, style, hint], index) => <div className={"metric " + (style==='green' ? 'metric-emphasis' : '')} key={label}><div className="metric-top"><span>{label}</span><span className={'metric-icon ' + style}><Icon name={icon} size={20}/></span></div>{!(index < 2 ? workspace : history) ? (notice?.error ? <strong>—</strong> : <div className="skeleton metric-skeleton"/>) : <strong>{value}</strong>}<small>{hint}</small></div>)}</div>;
+  return <div className="metrics-grid">{metrics.map(([label, value, icon, hint, loaded, page], index) => <a href={'#'+page} className={'metric '+(index===0?'metric-emphasis':'')} key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon name={icon} size={19}/></span></div>{loaded?<strong className={typeof value==='string'&&value.length>8?'metric-small-value':''}>{value}</strong>:notice?.error||careerError?<strong>—</strong>:<div className="skeleton metric-skeleton"/>}<small>{hint}<Icon name="chevron" size={13}/></small></a>)}</div>;
 }
+
 function HistoryTable({ rows, minimal = false }) {
   const [expanded, setExpanded] = useState(null);
   return <div className="table-wrap"><table className="data-table"><thead><tr><th>Candidate / resume</th><th>Job opportunity</th><th>Match</th><th>Date &amp; time</th>{!minimal && <th>Status</th>}<th><span className="sr-only">Details</span></th></tr></thead><tbody>
@@ -207,18 +291,23 @@ function HistoryTable({ rows, minimal = false }) {
   </tbody></table></div>;
 }
 function HistoryRow({ row, minimal, expanded, onExpand }) {
-  return <><tr><td><div className="table-person"><span className="mini-avatar">{row.candidate.slice(0,1).toUpperCase()}</span><strong>{row.candidate}</strong></div></td><td><strong>{row.title}</strong><small>{row.company || '—'}</small></td><td><ScoreBadge value={row.score} exact/></td><td><span>{row.time ? row.time.slice(0,10) : '—'}</span><small>{row.time ? row.time.slice(11) + ' IST' : ''}</small></td>{!minimal && <td><span className="completed"><Icon name="check" size={13}/> Completed</span></td>}<td><button className="icon-btn" type="button" title="Analysis details" aria-label={'Details for ' + row.title} aria-expanded={expanded} onClick={onExpand}><Icon name={expanded ? 'down' : 'chevron'} size={17}/></button></td></tr>
+  return <><tr><td data-label="Resume"><div className="table-person"><span className="mini-avatar">{row.candidate.slice(0,1).toUpperCase()}</span><strong>{row.candidate}</strong></div></td><td data-label="Opportunity"><strong>{row.title}</strong><small>{row.company || '—'}</small></td><td data-label="Match"><ScoreBadge value={row.score} exact/></td><td data-label="Date"><span>{row.time ? row.time.slice(0,10) : '—'}</span><small>{row.time ? row.time.slice(11) + ' IST' : ''}</small></td>{!minimal && <td data-label="Status"><span className="completed"><Icon name="check" size={13}/> Completed</span></td>}<td data-label="Details"><button className="icon-btn" type="button" title="Analysis details" aria-label={'Details for ' + row.title} aria-expanded={expanded} onClick={onExpand}><Icon name={expanded ? 'down' : 'chevron'} size={17}/></button></td></tr>
     {expanded && <tr className="detail-row"><td colSpan={minimal ? 5 : 6}><div className="history-detail"><div><h4>Matched skills</h4><Skills items={row.matched} type="success"/></div><div><h4>Requirements to review</h4><Skills items={row.missing} type="warning"/></div>{!row.time && <p>{row.raw}</p>}</div></td></tr>}</>;
 }
 function Overview({ username, workspace, history, notice, retry, newResume, request }) {
   const stats = summarize(workspace, history);
-  return <><PageHeading title={'Welcome back, '+username+'.'}>Here’s how your resume stacks up across your saved opportunities.</PageHeading>
+  const [records, setRecords] = useState(null), [careerError, setCareerError] = useState('');
+  useEffect(()=>{let alive=true;request('/career?applications,matches,ats').then(data=>{if(alive)setRecords(data);}).catch(e=>{if(alive)setCareerError(e.message);});return()=>{alive=false;};},[request]);
+  const displayName = username.includes('@') ? username.split('@')[0].split(/[._-]/)[0] : username.split(' ')[0];
+  const greeting = displayName ? displayName.charAt(0).toUpperCase()+displayName.slice(1) : 'there';
+  return <><PageHeading title={'Welcome back, '+greeting+'.'} action={<><Button icon="upload" onClick={newResume}>Upload resume</Button><LinkButton page="jobs" icon="plus">Import job</LinkButton></>}>Your career workspace at a glance.</PageHeading>
   <Notice notice={notice}/>{notice?.error && <Button variant="secondary" onClick={retry} icon="history">Retry loading</Button>}
-  <section className="overview-start"><div className="start-copy"><span className="start-label"><Icon name="target" size={15}/> Resume matching</span><h2>Find your best fit.</h2><p>Compare your experience with a job’s recognized skill requirements.</p><LinkButton page="analysis" variant="banner-btn" icon="arrow">Analyze a resume</LinkButton></div><div className="start-steps"><button type="button" className="start-step" onClick={newResume}><span className="step-illustration"><Icon name="document" size={23}/></span><span><strong>Add a resume</strong><small>{workspace ? stats.resumes + (stats.resumes === 1 ? ' resume saved' : ' resumes saved') : 'Upload or paste document text'}</small></span><Icon name="chevron" size={18}/></button><a className="start-step" href="#jobs"><span className="step-illustration"><Icon name="briefcase" size={23}/></span><span><strong>Add a job description</strong><small>{workspace ? stats.jobs + (stats.jobs === 1 ? ' job saved' : ' jobs saved') : 'Import or enter requirements'}</small></span><Icon name="chevron" size={18}/></a></div></section>
-  <Metrics stats={stats} workspace={workspace} history={history} notice={notice}/>
-  <div className="overview-grid"><Card title="Compatibility trend" subtitle="Performance across recent comparisons" icon="chart" >{!history && !notice?.error ? <Skeleton/> : <TrendChart rows={stats.trend} average={stats.average}/>}</Card>
-    <Card title="Best opportunities" subtitle="Highest scores recorded in history" icon="target" action={<a className="text-link" href="#comparison">Compare <Icon name="arrow" size={15}/></a>}>{!history && !notice?.error ? <Skeleton/> : stats.best.length ? <div className="opportunity-list">{stats.best.map((row,i) => <div className="opportunity" key={row.title + row.company}><span className="rank-number">{i+1}.</span><div><strong>{row.title}</strong><small>{row.company}</small><Progress value={row.score}/></div><ScoreBadge value={row.score}/></div>)}</div> : <Empty icon="target" title="Discover your best fit">Analyze a resume against saved jobs to uncover your top matches.</Empty>}</Card></div>
-  <Card title="Recent analysis activity" subtitle="Latest results across your workspace" icon="history" action={<a className="text-link" href="#history">View history <Icon name="arrow" size={16}/></a>}>{!history && !notice?.error ? <Skeleton/> : stats.recent.length ? <HistoryTable rows={stats.recent} minimal/> : <Empty icon="history" title="No analyses yet" action={<LinkButton page="analysis" icon="scan">Start an analysis</LinkButton>}>Your recent comparisons will appear here.</Empty>}</Card><CareerOverview request={request}/></>;
+  <Metrics stats={stats} workspace={workspace} history={history} notice={notice} records={records} careerError={careerError}/>
+  {workspace && !workspace.resumes.length && <section className="overview-start"><div className="start-copy"><span className="start-label"><Icon name="spark" size={15}/> Get started</span><h2>Make your next move count.</h2><p>Add your first resume, then compare it with a job you want.</p><Button icon="arrow" className="banner-btn" onClick={newResume}>Add your first resume</Button></div><div className="start-steps"><a className="start-step" href="#ats"><span className="step-illustration"><Icon name="shield" size={22}/></span><span><strong>Check document readiness</strong><small>Review structure and ATS parsing risks</small></span><Icon name="chevron" size={17}/></a><a className="start-step" href="#jobs"><span className="step-illustration"><Icon name="briefcase" size={22}/></span><span><strong>Import an opportunity</strong><small>Use a supported listing URL or paste requirements</small></span><Icon name="chevron" size={17}/></a></div></section>}
+  <div className="overview-grid"><Card title="Compatibility trend" subtitle="Match scores from your recent comparisons" icon="chart" >{!history && !notice?.error ? <Skeleton/> : <TrendChart rows={stats.trend} average={stats.average}/>}</Card>
+    <Card title="Top matched opportunities" subtitle="Highest recorded qualification matches" icon="target" action={<a className="text-link" href="#comparison">Compare <Icon name="arrow" size={15}/></a>}>{!history && !notice?.error ? <Skeleton/> : stats.best.length ? <div className="opportunity-list">{stats.best.map(row => <div className="opportunity" key={row.title + row.company}><span className="opportunity-icon"><Icon name="briefcase" size={19}/></span><div><strong>{row.title}</strong><small>{row.company}</small><Progress value={row.score}/></div><ScoreBadge value={row.score}/></div>)}</div> : <Empty icon="target" title="Discover your best fit" action={<LinkButton page="analysis">Analyze a resume</LinkButton>}>Compare your resume with saved opportunities to see your strongest matches.</Empty>}</Card></div>
+  <CareerOverview records={records} error={careerError}/>
+  <Card title="Recent analysis activity" subtitle="Latest resume and job comparisons" icon="history" action={<a className="text-link" href="#history">View history <Icon name="arrow" size={16}/></a>}>{!history && !notice?.error ? <Skeleton/> : stats.recent.length ? <HistoryTable rows={stats.recent} minimal/> : <Empty icon="history" title="No analyses yet">Your recent comparisons will appear here.</Empty>}</Card></>;
 }
 
 function Upload({ id, request, disabled, busy, setBusy, onText }) {
@@ -278,8 +367,9 @@ function Results({ data, request, ranked, resultRef, busy }) {
     </Card>
   </div>;
 }
-function Analysis({ request, workspace, selected, setSelected, forceSave, setForceSave, refresh, refreshHistory, ranked, data, setData, notify }) {
+function Analysis({ request, workspace, selected, setSelected, forceSave, setForceSave, refresh, refreshHistory, ranked, data, setData, notify, initialJob }) {
   const [job,setJob] = useState(''); const [compareIds,setCompareIds]=useState([]);
+  useEffect(()=>{if(initialJob!=null&&!ranked)setJob(String(initialJob.id??''));},[initialJob,ranked]);
   const [nameEdit,setNameEdit] = useState(null);
   const [detectedName,setDetectedName] = useState('');
   const prefix = ranked ? 'ranking-' : 'analysis-';
@@ -333,7 +423,7 @@ function Analysis({ request, workspace, selected, setSelected, forceSave, setFor
         {ranked ? <><input type="hidden" name="job" value=""/><label>Choose up to 10 opportunities (none selected = all)</label><div className="compare-options">{workspace?.jobs.map(j=><label key={j.id} className="checkbox-row"><input type="checkbox" checked={compareIds.includes(j.id)} disabled={busy||(!compareIds.includes(j.id)&&compareIds.length>=10)} onChange={e=>setCompareIds(ids=>e.target.checked?[...ids,j.id]:ids.filter(id=>id!==j.id))}/><span>{j.title} · {j.company}</span></label>)}</div></> : <><label htmlFor={prefix + "job-select"}>Job description</label><select id={prefix + "job-select"} name="job" value={job} onChange={e=>setJob(e.target.value)} disabled={busy}><option value="">Rank all saved jobs</option>{workspace?.jobs.map(j=><option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></>}
         {workspace?.jobs.length === 0 && <div className="inline-hint"><Icon name="alert" size={17}/> <span><a href="#jobs">Add a job description</a> to start your first analysis.</span></div>}
         <p className="method-note">Analysis sends the selected resume and job text to your configured AI provider. Compatibility is not an ATS or hiring prediction.</p><Button type="submit" className="wide-btn" icon={ranked?'compare':'scan'} disabled={!workspace||busy||uploading||text.length>100000&&!selected} formNoValidate={workspace?.jobs.length===0}>{busy ? 'Analyzing…' : ranked ? 'Compare all jobs' : 'Analyze resume'}</Button><Notice notice={notice}/>
-      </form></Card>{data?.previewText && <Card className="preview-card" title="Analyzed resume" subtitle="Extracted text from the submitted document"><div className="document-preview" tabIndex={0} aria-label="Submitted resume text">{data.previewText}</div></Card>}</div><Results data={data} request={request} ranked={ranked} resultRef={resultRef} busy={busy}/></div></>;
+      </form></Card>{data?.previewText && <Card className="preview-card" title="Analyzed resume" subtitle="Extracted text from the submitted document"><DocumentPreview text={data.previewText} label="Submitted resume text"/></Card>}</div><Results data={data} request={request} ranked={ranked} resultRef={resultRef} busy={busy}/></div></>;
 }
 
 function Search({ value, setValue, placeholder }) {
@@ -349,9 +439,9 @@ function SavedResumes({ workspace, onReuse, onNew, onAts, request }) {
   return <><PageHeading eyebrow="YOUR DOCUMENT LIBRARY" title="Saved resumes" action={<Button icon="plus" onClick={onNew}>Add a resume</Button>}>Manage your saved resume references and reuse them for future analyses.</PageHeading>
     <Card title="Resume library" icon="document" subtitle={all.length + ' saved ' + (all.length === 1 ? 'resume' : 'resumes')} action={<Search value={query} setValue={setQuery} placeholder="Search resumes…"/>}>
       {!workspace ? <Skeleton/> : rows.length ? <div className="resume-grid">{rows.map(resume=><article className="resume-card" key={resume.id}><span className="file-icon"><Icon name="document" size={26}/></span><div className="resume-card-copy"><h3>{resume.name}</h3><p>Resume #{resume.id}</p></div><span className="pill success"><Icon name="check" size={13}/> Saved</span><div className="resume-actions"><Button variant="secondary" icon="scan" onClick={()=>onReuse(resume.id)}>Match resume</Button><Button variant="secondary" disabled={previewBusy} onClick={()=>view(resume.id)}>Preview</Button><Button variant="secondary" icon="shield" onClick={()=>onAts(resume.id)}>ATS check</Button></div></article>)}</div> : <Empty icon="document" title={all.length ? 'No matching resumes' : 'No saved resumes yet'} action={all.length ? <Button variant="secondary" onClick={()=>setQuery('')}>Clear search</Button> : <Button icon="plus" onClick={onNew}>Add a resume</Button>}>{all.length ? 'Try a different candidate name or resume number.' : 'Analyze a resume with the save option selected to build your library.'}</Empty>}
-    </Card><Notice notice={previewError?{error:true,message:previewError}:null}/>{previewBusy&&<Skeleton/>}{preview&&<Card title={preview.name} subtitle="Saved document text"><div className="document-preview" tabIndex={0}>{preview.text}</div><Button variant="secondary" onClick={()=>setPreview(null)}>Close preview</Button></Card>}{versions.length>0&&<Card title="Version history" subtitle="Tailored versions saved from original resumes">{versions.map(({data:v,id})=><div key={id} className="career-list-row"><div><h3>{v.name}</h3><small>Version #{v.id} · Original #{v.originalId}</small></div><Button variant="secondary" onClick={()=>view(v.id)}>Preview version</Button></div>)}</Card>}</>;
+    </Card><Notice notice={previewError?{error:true,message:previewError}:null}/>{previewBusy&&<Skeleton/>}{preview&&<Card title={preview.name} subtitle="Saved document text"><DocumentPreview text={preview.text}/><Button variant="secondary" onClick={()=>setPreview(null)}>Close preview</Button></Card>}{versions.length>0&&<Card title="Version history" subtitle="Tailored versions saved from original resumes">{versions.map(({data:v,id})=><div key={id} className="career-list-row"><div><h3>{v.name}</h3><small>Version #{v.id} · Original #{v.originalId}</small></div><Button variant="secondary" onClick={()=>view(v.id)}>Preview version</Button></div>)}</Card>}</>;
 }
-function Jobs({ workspace, request, refresh, notify }) {
+function Jobs({ workspace, request, refresh, notify, onMatch }) {
   const [jobEdits,setJobEdits]=useState({});
   const [url,setUrl]=useState('');
   const [location,setLocation]=useState('');
@@ -370,7 +460,10 @@ function Jobs({ workspace, request, refresh, notify }) {
   const [query,setQuery]=useState('');
   const [revision,setRevision]=useState(0);
   const all=workspace?.jobs??[];
-  const jobs=all.filter(j=>(j.title+' '+j.company).toLowerCase().includes(query.toLowerCase()));
+  const [locationFilter,setLocationFilter]=useState(''), [typeFilter,setTypeFilter]=useState('');
+  const locations=[...new Set(all.map(j=>j.location).filter(Boolean))].sort();
+  const types=[...new Set(all.map(j=>j.employmentType).filter(Boolean))].sort();
+  const jobs=all.filter(j=>[j.title,j.company,j.location,j.employmentType].filter(Boolean).join(' ').toLowerCase().includes(query.toLowerCase())&&(!locationFilter||j.location===locationFilter)&&(!typeFilter||j.employmentType===typeFilter));
   function imported(text) {setDescription(text);setJobDetails(detectJobDetails(text));setJobEdits(({title,company})=>({title:title?.trim()?title:undefined,company:company?.trim()?company:undefined}));}
   async function submit(event) {
     event.preventDefault();if(saving||uploading||description.length>20000)return;
@@ -381,7 +474,7 @@ function Jobs({ workspace, request, refresh, notify }) {
   }
   return <><PageHeading eyebrow="YOUR OPPORTUNITIES" title="Job explorer" action={<LinkButton page="comparison" icon="compare">Compare jobs</LinkButton>}>Build a library of roles and requirements to compare against your resumes.</PageHeading><div className="jobs-layout">
     <Card title="Add a job description" subtitle="Enter role details or import a document" icon="plus"><form className="form-stack" onSubmit={submit}><label htmlFor="job-url">Original listing URL</label><div className="import-row"><input id="job-url" name="url" type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://jobs.lever.co/..." maxLength={2000}/><Button type="button" variant="secondary" disabled={!url||importBusy||saving} onClick={importUrl}>{importBusy?'Importing…':'Import'}</Button></div><p className="method-note">Direct import: public Greenhouse and Lever postings. For LinkedIn, Indeed, Naukri and other sites, paste or upload the description and keep its original link.</p><label htmlFor="job-location">Location (optional)</label><input id="job-location" name="location" value={location} onChange={e=>setLocation(e.target.value)} maxLength={200}/><label htmlFor="job-type">Employment type (optional)</label><input id="job-type" name="employmentType" value={employmentType} onChange={e=>setEmploymentType(e.target.value)} maxLength={100}/><label htmlFor="job-title">Job title</label><input id="job-title" name="title" maxLength={120} value={jobEdits.title ?? jobDetails.title ?? ''} onChange={e=>setJobEdits(prev=>({...prev,title:e.target.value}))} placeholder="e.g. Frontend Developer" required/><label htmlFor="company">Company</label><input id="company" name="company" maxLength={120} value={jobEdits.company ?? jobDetails.company ?? ''} onChange={e=>setJobEdits(prev=>({...prev,company:e.target.value}))} placeholder="Company name" required/><Upload key={revision} id="job-upload" request={request} disabled={saving} busy={uploading} setBusy={setUploading} onText={imported}/><label htmlFor="description">Job description or required skills <small>{description.length.toLocaleString()} / 20,000</small></label><textarea id="description" name="description" rows={7} maxLength={20000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Paste the job description or list the required skills." readOnly={saving||uploading} required/>{description.length>20000&&<Notice notice={{error:true,message:'Shorten the description to 20,000 characters.'}}/>}<Button icon="plus" type="submit" disabled={importBusy||saving||uploading||description.length>20000} className="wide-btn">{saving?'Saving…':'Save job description'}</Button><Notice notice={notice}/></form></Card>
-    <Card title="Job library" icon="briefcase" subtitle={all.length+' saved job descriptions'} action={<Search value={query} setValue={setQuery} placeholder="Search jobs…"/>}>{!workspace?<Skeleton/>:jobs.length?<div className="job-list">{jobs.map(job=><article key={job.id} className="job-row"><span className="file-icon"><Icon name="briefcase"/></span><div><h3>{job.title}</h3><p>{job.company} · Job #{job.id}</p></div><div className="job-meta">{job.location&&<small>{job.location}</small>}{job.employmentType&&<small>{job.employmentType}</small>}{job.url&&<a href={job.url} target="_blank" rel="noreferrer">Original posting ↗</a>}</div></article>)}</div>:<Empty icon="briefcase" title={all.length?'No matching jobs':'No job descriptions yet'}>{all.length?'Try a different role or company.':'Add your first job description to start comparing resumes.'}</Empty>}</Card></div></>;
+    <Card title="Job library" icon="briefcase" subtitle={all.length+' saved job descriptions'} action={<Search value={query} setValue={setQuery} placeholder="Search saved jobs"/>}><div className="job-filter-row"><label><span>Location</span><select aria-label="Filter by location" value={locationFilter} onChange={e=>setLocationFilter(e.target.value)}><option value="">All locations</option>{locations.map(value=><option key={value}>{value}</option>)}</select></label><label><span>Employment type</span><select aria-label="Filter by employment type" value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}><option value="">All types</option>{types.map(value=><option key={value}>{value}</option>)}</select></label></div>{!workspace?<Skeleton/>:jobs.length?<div className="job-list">{jobs.map(job=><article key={job.id} className="job-row"><span className="file-icon"><Icon name="briefcase"/></span><div><h3>{job.title}</h3><p>{job.company} · Job #{job.id}</p><div className="job-row-actions"><Button variant="secondary" icon="scan" onClick={()=>onMatch(job.id)}>Match resume</Button></div></div><div className="job-meta">{job.location&&<small>{job.location}</small>}{job.employmentType&&<small>{job.employmentType}</small>}{job.url&&<a href={job.url} target="_blank" rel="noreferrer">Original posting ↗</a>}</div></article>)}</div>:<Empty icon="briefcase" title={all.length?'No matching jobs':'No job descriptions yet'}>{all.length?'Try a different role or company.':'Add your first job description to start comparing resumes.'}</Empty>}</Card></div></>;
 }
 function History({ history, notice, retry }) {
   const [query,setQuery] = useState('');
@@ -390,7 +483,7 @@ function History({ history, notice, retry }) {
   return <><PageHeading eyebrow="YOUR CAREER JOURNEY" title="Analysis history" action={<LinkButton page="analysis" icon="scan" variant="primary">New analysis</LinkButton>}>Review your completed comparisons, match scores and skill insights.</PageHeading><Card title="All analyses" icon="history" subtitle={(history?.length??0)+' recorded comparisons'}><div className="table-controls"><Search value={query} setValue={setQuery} placeholder="Search candidate, job or company…"/><select aria-label="Filter by match score" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All match scores</option><option value="success">80–100%</option><option value="warning">50–79%</option><option value="danger">Below 50%</option><option value="neutral">N/A</option></select><Button variant="secondary" icon="history" onClick={retry}>Refresh</Button></div><Notice notice={notice}/>{!history&&!notice?.error?<Skeleton/>:rows.length?<HistoryTable rows={rows}/>:<Empty icon="history" title={history?.length?'No matching analyses':'No analyses yet'}>{history?.length?'Adjust your search or score filter.':'Run a resume analysis to start recording your results.'}</Empty>}</Card></>;
 }
 
-function Workspace({ username, request, onLogout, signingOut, notify }) {
+function Workspace({ username, request, onLogout, signingOut, notify, theme, onToggleTheme }) {
   const [page,setPage]=useState(activePage);
   const [workspace,setWorkspace]=useState(null);
   const [history,setHistory]=useState(null);
@@ -398,6 +491,7 @@ function Workspace({ username, request, onLogout, signingOut, notify }) {
   const [historyNotice,setHistoryNotice]=useState(null);
   const [selected,setSelected]=useState(''); const [atsSelection,setAtsSelection]=useState('');
   const [forceSave,setForceSave]=useState(false);
+  const [initialJob,setInitialJob]=useState(null);
   const [analysis,setAnalysis]=useState(null);
   const [ranking,setRanking]=useState(null);
   async function refresh() {
@@ -414,15 +508,16 @@ function Workspace({ username, request, onLogout, signingOut, notify }) {
   }
   useEffect(()=>{void refreshAll();},[]);
   useEffect(()=>{const change=()=>{setPage(activePage());window.scrollTo(0,0);};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
-  function newResume(){setSelected('');setForceSave(true);go('analysis');}
+  function newResume(){setSelected('');setInitialJob({id:''});setForceSave(true);go('analysis');}
+  function matchJob(id){setInitialJob({id});setForceSave(false);go('analysis');}
   function reuse(id){setSelected(String(id));setForceSave(false);go('analysis');} function checkAts(id){setAtsSelection(String(id||''));go('ats');}
-  return <Shell username={username} page={page} onLogout={onLogout} signingOut={signingOut}>
+  return <Shell username={username} page={page} onLogout={onLogout} signingOut={signingOut} theme={theme} onToggleTheme={onToggleTheme}>
     {page==='overview'&&<Overview request={request} username={username} workspace={workspace} history={history} notice={notice||historyNotice} retry={refreshAll} newResume={newResume}/>}
     {page!=='overview'&&notice?.error&&<div className="global-error"><Notice notice={notice}/><Button variant="secondary" onClick={refreshAll}>Retry</Button></div>}
-    <div hidden={page!=='analysis'}><div className="ats-crosslink"><Icon name="shield" size={18}/><span>Check document formatting separately from job compatibility.</span><LinkButton page="ats">ATS readiness</LinkButton></div><Analysis request={request} workspace={workspace} selected={selected} setSelected={setSelected} forceSave={forceSave} setForceSave={setForceSave} refresh={refresh} refreshHistory={refreshHistory} data={analysis} setData={setAnalysis} notify={notify}/></div>
+    <div hidden={page!=='analysis'}><div className="ats-crosslink"><Icon name="shield" size={18}/><span>Check document formatting separately from job compatibility.</span><LinkButton page="ats">ATS readiness</LinkButton></div><Analysis request={request} workspace={workspace} selected={selected} setSelected={setSelected} forceSave={forceSave} setForceSave={setForceSave} refresh={refresh} refreshHistory={refreshHistory} data={analysis} setData={setAnalysis} notify={notify} initialJob={initialJob}/></div>
     {page==='resumes'&&<SavedResumes request={request} workspace={workspace} onReuse={reuse} onNew={newResume} onAts={checkAts}/>}
     {page==='ats'&&<AtsPage request={request} workspace={workspace} initialSaved={atsSelection}/>}
-    {page==='jobs'&&<Jobs request={request} workspace={workspace} refresh={refresh} notify={notify}/>}
+    {page==='jobs'&&<Jobs request={request} workspace={workspace} refresh={refresh} notify={notify} onMatch={matchJob}/>}
     <div hidden={page!=='comparison'}><Analysis key="ranking" request={request} workspace={workspace} selected={selected} setSelected={setSelected} forceSave={false} setForceSave={setForceSave} refresh={refresh} refreshHistory={refreshHistory} ranked data={ranking} setData={setRanking} notify={notify}/></div>
     {page==='history'&&<><History history={history} notice={historyNotice} retry={refreshHistory}/><EvidenceHistory request={request}/><div className="ats-crosslink"><Icon name="shield" size={18}/><span>Formatting diagnostics are stored separately from qualification matches.</span><LinkButton page="ats">ATS check history</LinkButton></div></>}
     {['profile','tracker','gap','roadmap','interview','copilot','tailor','settings'].includes(page)&&<CareerTools key={page} page={page} workspace={workspace} request={request} refresh={refresh} onLogout={onLogout}/>}
@@ -431,6 +526,7 @@ function Workspace({ username, request, onLogout, signingOut, notify }) {
 
 export default function CareerApp({ request = apiRequest }) {
   const [username,setUsername]=useState(null);
+  const [theme, onToggleTheme] = useTheme();
 
   const [notice,setNotice]=useState(null);
   const [signingOut,setSigningOut]=useState(false);
@@ -440,7 +536,7 @@ export default function CareerApp({ request = apiRequest }) {
   async function logout(){setSigningOut(true);try{await request('/logout',new URLSearchParams());setUsername('');setNotice(null);}catch(e){setNotice({error:true,message:e.message});}finally{setSigningOut(false);}}
   function signedIn(name){setNotice(null);setUsername(name);go('overview');}
   return <div className="app">
-    {username===null?<div className="checking-session"><Brand/><span className="spinner"/><p>Preparing your workspace…</p></div>:username?<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>:<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice}/>}
+    {username===null?<div className="checking-session"><Brand/><span className="spinner"/><p>Preparing your workspace…</p></div>:username?<><Workspace username={username} request={request} onLogout={logout} signingOut={signingOut} notify={setNotice} theme={theme} onToggleTheme={onToggleTheme}/>{notice&&<div className="toast"><Notice notice={notice}/><button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}</>:<Auth request={request} onSuccess={signedIn} notice={notice} onNotice={setNotice} theme={theme} onToggleTheme={onToggleTheme}/>}
   </div>;
 }
 
@@ -455,6 +551,19 @@ function EvidenceMatch({match,score,resumeId,request,full}){
 }
 const careerTitles={profile:'My profile',tracker:'Application tracker',gap:'Skill gap analysis',roadmap:'Career roadmap',interview:'Interview preparation',copilot:'AI career copilot',tailor:'Resume tailoring',settings:'Settings'};
 const careerDescriptions={profile:'Build a verified professional profile from your own experience.',tracker:'Keep opportunities, deadlines and follow-ups organized.',gap:'Identify the qualifications that matter for a real role.',roadmap:'Build a practical development plan around your target opportunity.',interview:'Practice with questions grounded in a real listing and your experience.',copilot:'Ask a question about your qualifications and next steps.',tailor:'Review suggested changes against the original resume, then save a version.',settings:'Manage your private career workspace.'};
+function ProfileSummary({ profile }) {
+  const categories = new Map();
+  const names = {skill:'Skills',experience:'Experience',education:'Education',certification:'Certifications',project:'Projects',internship:'Internships',achievement:'Achievements',leadership:'Leadership',industry:'Industries'};
+  for (const paragraph of profile.split(/\n\s*\n/)) {
+    const match=paragraph.match(/^([A-Z]+):\s*([^\n]+)(?:\nEvidence:\s*([\s\S]+))?$/);
+    const category=match?.[1]?.toLowerCase();
+    if (!category || !names[category]) continue;
+    if(!categories.has(category))categories.set(category,[]);
+    categories.get(category).push({label:match[2],evidence:match[3]});
+  }
+  if (!categories.size) return null;
+  return <section className="profile-summary-panel" aria-label="Structured profile preview"><h3>Profile overview</h3>{categories.has('skill')&&<div className="profile-summary-section"><h4>Skills</h4><Skills items={[...new Set(categories.get('skill').map(e=>e.label))]}/></div>}{[...categories].filter(([key])=>key!=='skill').map(([key,entries])=><details key={key} className="profile-summary-section"><summary>{names[key]} <span>{entries.length}</span></summary>{entries.map((entry,i)=><div key={i}><strong>{entry.label}</strong>{entry.evidence&&<p>{entry.evidence}</p>}</div>)}</details>)}</section>;
+}
 function CareerTools({page,workspace,request,refresh,onLogout}){
  const [records,setRecords]=useState(null),[notice,setNotice]=useState(null),[busy,setBusy]=useState(false),[resumeId,setResumeId]=useState(''),[jobId,setJobId]=useState(''),[question,setQuestion]=useState(''),[profile,setProfile]=useState(''),[result,setResult]=useState(null),[draft,setDraft]=useState(''),[version,setVersion]=useState(''),[accepted,setAccepted]=useState([]),[confirm,setConfirm]=useState('');
  const [application,setApplication]=useState({stage:'Saved',notes:'',deadline:'',followup:'',resumeId:''});
@@ -468,7 +577,7 @@ function CareerTools({page,workspace,request,refresh,onLogout}){
  async function generate(){await work(async()=>{setResult(null);setAccepted([]);const data=await request('/career-advice',new URLSearchParams({mode:page,resumeId,jobId,question}));setResult(data.result);setDraft(data.original||'');await reload();setNotice({message:'Analysis saved to your workspace.'});});}
  function download(){const url=URL.createObjectURL(new Blob([draft],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(version.trim()||'tailored-resume')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <><PageHeading title={careerTitles[page]}>{careerDescriptions[page]}</PageHeading><Notice notice={notice}/>{!records&&!notice?.error&&<Skeleton/>}
- {page==='profile'&&<div className="career-columns"><Card title="Profile extraction" subtitle="Review the extracted facts before saving." icon="document"><div className="form-stack">{resumeSelect}<Button disabled={!resumeId||busy} onClick={()=>work(async()=>{const data=await request('/career-profile',new URLSearchParams({saved:resumeId}));setProfile(data.entries.map(e=>e.category.toUpperCase()+': '+e.label+'\nEvidence: '+e.evidence).join('\n\n'));setNotice({message:'Extracted draft. Review and add your preferences before saving.'});})}>{busy?'Working…':'Extract profile'}</Button><LinkButton page="analysis">Add a resume</LinkButton><p className="method-note">Resume content is sent to your configured AI provider when you request extraction or analysis.</p></div></Card><Card title="Verified profile" subtitle="Edit skills, experience, education, career interests, preferred locations and target roles."><div className="form-stack"><label htmlFor="profile-content">Your professional information</label><textarea id="profile-content" rows={18} value={profile} onChange={e=>setProfile(e.target.value)} maxLength={50000} placeholder="Your skills, projects, achievements, target roles and preferences…"/><Button disabled={busy||!profile.trim()} onClick={()=>work(async()=>{await request('/career-profile',new URLSearchParams({profile}));await reload();setNotice({message:'Profile saved.'});})}>Save verified profile</Button></div></Card></div>}
+ {page==='profile'&&<div className="career-columns"><Card title="Profile extraction" subtitle="Review the extracted facts before saving." icon="document"><div className="form-stack">{resumeSelect}<Button disabled={!resumeId||busy} onClick={()=>work(async()=>{const data=await request('/career-profile',new URLSearchParams({saved:resumeId}));setProfile(data.entries.map(e=>e.category.toUpperCase()+': '+e.label+'\nEvidence: '+e.evidence).join('\n\n'));setNotice({message:'Extracted draft. Review and add your preferences before saving.'});})}>{busy?'Working…':'Extract profile'}</Button><LinkButton page="analysis">Add a resume</LinkButton><p className="method-note">Resume content is sent to your configured AI provider when you request extraction or analysis.</p></div></Card><Card title="Verified profile" subtitle="Edit skills, experience, education, career interests, preferred locations and target roles."><div className="form-stack"><label htmlFor="profile-content">Your professional information</label><textarea id="profile-content" rows={18} value={profile} onChange={e=>setProfile(e.target.value)} maxLength={50000} placeholder="Your skills, projects, achievements, target roles and preferences…"/><Button disabled={busy||!profile.trim()} onClick={()=>work(async()=>{await request('/career-profile',new URLSearchParams({profile}));await reload();setNotice({message:'Profile saved.'});})}>Save verified profile</Button></div><ProfileSummary profile={profile}/></Card></div>}
  {page==='tracker'&&<div className="career-columns"><Card title="Update application" icon="briefcase"><div className="form-stack">{jobSelect}<label htmlFor="stage">Stage</label><select id="stage" value={application.stage} onChange={e=>setApplication({...application,stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select><label htmlFor="app-resume">Associated resume</label><select id="app-resume" value={application.resumeId} onChange={e=>setApplication({...application,resumeId:e.target.value})}><option value="">No resume selected</option>{workspace?.resumes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select><label htmlFor="deadline">Application deadline</label><input id="deadline" type="date" value={application.deadline} onChange={e=>setApplication({...application,deadline:e.target.value})}/><label htmlFor="followup">Follow-up date</label><input id="followup" type="date" value={application.followup} onChange={e=>setApplication({...application,followup:e.target.value})}/><label htmlFor="app-notes">Notes</label><textarea id="app-notes" rows={5} value={application.notes} maxLength={10000} onChange={e=>setApplication({...application,notes:e.target.value})}/><Button disabled={!jobId||busy} onClick={()=>work(async()=>{await request('/career-application',new URLSearchParams({job:jobId,...application}));await reload();setNotice({message:'Application updated.'});})}>Save application</Button></div></Card><Card title="Pipeline" subtitle="Your tracked opportunities"><div className="pipeline-summary">{stages.map(stage=><div key={stage}><small>{stage}</small><strong>{records?.applications?.filter(a=>a.data.stage===stage).length||0}</strong></div>)}</div>{records?.applications?.length?records.applications.map(({data:a,id})=><article key={id} className="career-list-row"><div><h3>{a.title}</h3><p>{a.company} · {a.stage}</p>{a.deadline&&<small>Deadline {a.deadline} </small>}{a.followup&&<small>Follow-up {a.followup}</small>}{a.url&&<p><a href={a.url} target="_blank" rel="noreferrer">Original listing ↗</a></p>}</div><Button variant="secondary" onClick={()=>setJobId(String(a.jobId))}>Edit</Button></article>):<Empty title="No tracked applications">Select a saved job to start tracking it.</Empty>}</Card></div>}
  {['gap','roadmap','interview','copilot','tailor'].includes(page)&&<div className="career-columns"><Card title="Context" icon="target" subtitle="Choose the specific resume and real job listing."><div className="form-stack">{resumeSelect}{jobSelect}{['copilot','interview','tailor'].includes(page)&&<><label htmlFor="career-question">{page==='interview'?'Practice answer or request (optional)':page==='copilot'?'Your question':'Focus for tailoring (optional)'}</label><textarea id="career-question" rows={5} value={question} onChange={e=>setQuestion(e.target.value)} maxLength={12000} placeholder={page==='copilot'?'What qualifications am I missing?':'Enter your context…'}/></>}<Button disabled={!resumeId||!jobId||busy||(page==='copilot'&&!question.trim())} onClick={generate}>{busy?'Analyzing…':page==='copilot'?'Ask copilot':page==='interview'?'Generate practice & feedback':'Generate '+careerTitles[page].toLowerCase()}</Button><p className="method-note">AI uses the selected documents and saved profile. Check all recommendations against the original facts.</p></div></Card><Card title={page==='tailor'?'Review individual edits':'Personalized guidance'} icon="spark" subtitle="Grounded in your chosen documents.">{busy?<div role="status"><Skeleton/><p>Working with your documents…</p></div>:result?(page==='tailor'?<><div className="tailoring-review">{result.edits.map((edit,i)=><article key={i} className="evidence-row"><h4>{edit.reason}</h4><div className="evidence-quotes"><div><small>Before</small><blockquote>{edit.original}</blockquote></div><div><small>Suggested</small><blockquote>{edit.replacement}</blockquote></div></div><Button variant="secondary" disabled={accepted.includes(i)||!draft.includes(edit.original)} onClick={()=>{setDraft(d=>d.replace(edit.original,edit.replacement));setAccepted(a=>[...a,i]);}}>{accepted.includes(i)?'Accepted':'Accept edit'}</Button><Button variant="secondary" disabled={accepted.includes(i)} onClick={()=>setAccepted(a=>[...a,i])}>Reject</Button></article>)}</div><div className="form-stack"><label htmlFor="draft">Review and edit your version</label><textarea rows={14} id="draft" value={draft} onChange={e=>setDraft(e.target.value)}/><label htmlFor="version-name">Version name</label><input id="version-name" value={version} maxLength={120} onChange={e=>setVersion(e.target.value)}/><Button disabled={!draft.trim()||!version.trim()||busy} onClick={()=>work(async()=>{await request('/career-version',new URLSearchParams({resumeId,name:version,text:draft}));await refresh();await reload();setNotice({message:'Resume version saved.'});})}>Save version</Button><Button variant="secondary" disabled={!draft} onClick={download}>Export text</Button></div></>:result.items.map((item,i)=><article className="evidence-row" key={i}><h4>{item.title}</h4><p>{item.detail}</p>{item.evidence&&<blockquote>{item.evidence}</blockquote>}</article>)):<Empty title="Ready for your context">Select a resume and job to get started.</Empty>}
  {page!=='tailor'&&records?.advice?.filter(a=>a.data.mode===page).length>0&&<details className="saved-guidance"><summary>Previous sessions</summary>{records.advice.filter(a=>a.data.mode===page).map(a=><button key={a.id} className="history-guidance" onClick={()=>{setResult(a.data.result);setResumeId(String(a.data.resumeId));setJobId(String(a.data.jobId));setQuestion(a.data.question||'');}}>{new Date(a.updatedAt).toLocaleString()} · {a.data.question||careerTitles[page]}</button>)}</details>}</Card></div>}
@@ -477,11 +586,10 @@ function CareerTools({page,workspace,request,refresh,onLogout}){
 }
 
 
-function CareerOverview({request}){
- const [records,setRecords]=useState(null),[error,setError]=useState('');
- useEffect(()=>{request('/career?applications,matches').then(setRecords).catch(e=>setError(e.message));},[request]);
+function CareerOverview({records,error}){
  const applications=records?.applications||[], recent=records?.matches?.[0]?.data?.matches||[], priorities=recent.flatMap(m=>m.intelligence?.requirements?.filter(r=>r.priority==='required'&&r.status!=='exact').map(r=>({...r,job:m.title}))||[]).slice(0,5);
- return <div className="overview-grid career-overview"><Card title="Application progress" action={<LinkButton page="tracker">View tracker</LinkButton>}>{error?<Notice notice={{error:true,message:error}}/>:!records?<Skeleton/>:applications.length?<div className="pipeline-summary">{['Saved','Preparing','Applied','Interview Scheduled','Offer Received','Rejected','Withdrawn'].map(stage=><div key={stage}><small>{stage}</small><strong>{applications.filter(a=>a.data.stage===stage).length}</strong></div>)}</div>:<Empty title="Your pipeline is empty">Track your first saved job.</Empty>}</Card><Card title="Priority improvements" subtitle="Unverified or unmet mandatory qualifications in the latest analysis" action={<LinkButton page="gap">Explore gaps</LinkButton>}>{!records?<Skeleton/>:priorities.length?priorities.map((p,i)=><article className="career-list-row" key={i}><div><h3>{p.label}</h3><p>{p.job} · {p.status==='unverified'?'Not evidenced':p.status}</p><small>{p.nextStep}</small></div></article>):<Empty title="No current priorities">Run a job match to identify requirements to review.</Empty>}</Card></div>;
+ const stages=['Saved','Preparing','Applied','Interview Scheduled','Offer Received','Rejected','Withdrawn'];
+ return <div className="overview-grid career-overview"><Card title="Priority improvements" subtitle="Mandatory qualifications to review in your latest analysis" icon="target" action={<a className="text-link" href="#gap">Explore gaps <Icon name="arrow" size={15}/></a>}>{error?<Notice notice={{error:true,message:error}}/>:!records?<Skeleton/>:priorities.length?priorities.map((p,i)=><article className="career-list-row" key={i}><span className="priority-icon"><Icon name="alert" size={18}/></span><div><h3>{p.label}</h3><p>{p.job} · {p.status==='unverified'?'Not evidenced':p.status}</p><small>{p.nextStep}</small></div></article>):<Empty title="No current priorities" icon="target">Run a job match to identify requirements to review.</Empty>}</Card><Card title="Application progress" icon="briefcase" action={<a className="text-link" href="#tracker">View tracker <Icon name="arrow" size={15}/></a>}>{error?<Notice notice={{error:true,message:error}}/>:!records?<Skeleton/>:applications.length?<div className="pipeline-bars">{stages.map(stage=>{const count=applications.filter(a=>a.data.stage===stage).length;return <div key={stage}><span>{stage}</span><progress max={applications.length} value={count} aria-label={stage+' applications'}/><strong>{count}</strong></div>;})}</div>:<Empty title="Your pipeline is empty" icon="briefcase">Track a saved job to keep follow-ups organized.</Empty>}</Card></div>;
 }
 
 function EvidenceHistory({request}){
@@ -554,7 +662,7 @@ function AtsPage({request,workspace,initialSaved}){
     <Card title="Findings and fixes" subtitle="Issues first, then checks that passed or could not be verified." action={<select aria-label="Filter readiness findings" className="ats-filter" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All checks</option><option value="attention">Needs attention</option><option value="unknown">Not checked</option></select>}>
       {visible.length===0?<Empty title="No findings in this filter" icon="check">Select another filter to review the other criteria.</Empty>:visible.map(c=><article key={c.id} className="ats-finding"><div className="ats-finding-top"><span className={'ats-finding-icon '+c.status}><Icon name={c.status==='pass'?'check':c.status==='unknown'?'document':'alert'} size={18}/></span><div><h3>{c.title}</h3><small>{c.group} · {c.status==='unknown'?'Excluded from score':c.earned+' / '+c.weight+' points'}</small></div><span className={'ats-status-label '+c.status}>{atsStatus[c.status]}</span></div><p>{c.finding}</p>{c.status!=='pass'&&<div className="ats-fix"><strong>What to do</strong><p>{c.action}</p></div>}</article>)}
     </Card>
-    <Card title="Extracted text" subtitle="Review the parse order and check whether essential information is present." icon="document"><p className="method-note">{report.words} extracted words{report.sections.length?' · '+report.sections.join(', '):''}</p>{report.preview!==undefined?(report.preview?<pre className="document-preview ats-preview" tabIndex={0}>{report.preview}</pre>:<Empty title="No selectable text" icon="alert">Export a text-based version of the document.</Empty>):<Empty title="Text is not retained in scan history" icon="document">Run the check again to inspect the original extracted text.</Empty>}</Card>
+    <Card title="Extracted text" subtitle="Review the parse order and check whether essential information is present." icon="document"><p className="method-note">{report.words} extracted words{report.sections.length?' · '+report.sections.join(', '):''}</p>{report.preview!==undefined?(report.preview?<DocumentPreview text={report.preview}/>:<Empty title="No selectable text" icon="alert">Export a text-based version of the document.</Empty>):<Empty title="Text is not retained in scan history" icon="document">Run the check again to inspect the original extracted text.</Empty>}</Card>
    </>}
   </div></div></>;
 }
