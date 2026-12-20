@@ -17,5 +17,6 @@ web/*
 !web/index.html
 !web/style.css
 !web/qualivern-hero.jpg
+!web/favicon.svg
 !web/src/
 !web/src/**
