@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { SiteNavigation, ToolLink, Wordmark } from './SiteNavigation.jsx';
-import { landingHighlights } from './navigation.mjs';
+import { serviceGroups } from './navigation.mjs';
+
+const featuredPaths = [
+  { id: 'resume', title: 'Build a stronger resume', icon: 'document', pages: ['ats', 'profile'] },
+  { id: 'jobs', title: 'Find your best-fit roles', icon: 'target', pages: ['jobs', 'analysis'] },
+  { id: 'career', title: 'Prepare for what’s next', icon: 'spark', pages: ['gap', 'interview'] },
+];
 
 export function Landing({ username, route, Icon, onLogout, signingOut }) {
   const signedIn = !!username;
@@ -14,12 +20,37 @@ export function Landing({ username, route, Icon, onLogout, signingOut }) {
     <a className="skip-link" href="#landing-main" onClick={e=>{e.preventDefault();document.getElementById('landing-main')?.focus();}}>Skip to content</a>
     <SiteNavigation username={username} route={route} Icon={Icon} panel={panel} setPanel={setPanel} onLogout={onLogout} signingOut={signingOut}/>
     <main id="landing-main" tabIndex={-1} inert={!!panel}>
-      <section className="landing-hero" aria-labelledby="hero-title">
-        <div className="hero-type"><div className="hero-eyebrow"><span className="editorial-mark"/> Career intelligence, made personal.</div><h1 id="hero-title">qualivern<span>.</span></h1></div>
-        <div className="hero-photo"><img src="/qualivern-hero.jpg" width="1312" height="1199" alt="A charcoal portfolio and carefully arranged resume documents on terracotta stone" fetchPriority="high"/></div>
-        <div className="hero-copy"><h2>Make your<br className="desktop-break"/> next move count.</h2><p>Understand what your resume says about you, see how you compare with real job requirements, and take the next step with confidence.</p><div className="hero-actions"><a className="public-button public-button-solid" href={cta}>{signedIn?'Open workspace':'Get started'}<Icon name="arrow" size={19}/></a><a className="public-button public-button-outline" href="#platform">Explore the platform<Icon name="down" size={17}/></a></div></div>
+      <section className="landing-hero identity-hero" aria-labelledby="hero-title">
+        <div className="identity-hero-copy">
+          <p className="identity-eyebrow"><span className="editorial-mark"/>Career intelligence</p>
+          <h1 id="hero-title">Find your fit.<br/><em>Make it count.</em></h1>
+          <p className="identity-hero-description">Know where you stand, see what real jobs require, and turn your experience into a clear plan for your next opportunity.</p>
+          <div className="hero-actions">
+            <a className="public-button public-button-solid" href={cta}>{signedIn?'Open workspace':'Get started'}<Icon name="arrow" size={20}/></a>
+            <a className="public-button public-button-outline" href="#platform">Explore tools<Icon name="down" size={17}/></a>
+          </div>
+          <div className="identity-hero-links" aria-label="Popular tools">
+            <a href="#ats"><Icon name="shield" size={17}/>Check your resume</a>
+            <a href="#analysis"><Icon name="target" size={17}/>Match a job</a>
+          </div>
+        </div>
+        <div className="identity-art">
+          <div className="hero-photo identity-art-image"><img src="/qualivern-hero.jpg" width="1200" height="900" alt="Resume documents with a vivid green directional tab on a cobalt blue studio surface" fetchPriority="high"/></div>
+          <div className="identity-art-rail"><span><Icon name="document" size={19}/>Resume</span><Icon name="arrow" size={16}/><span><Icon name="target" size={19}/>Opportunity</span><Icon name="arrow" size={16}/><span><Icon name="chart" size={19}/>Next steps</span></div>
+        </div>
       </section>
-      <section id="platform" className="public-section platform-section"><div className="section-intro"><p className="public-section-label">The platform</p><div><h2>Less guesswork.<br/>More direction.</h2><p>One place to make sense of your experience, explore roles, and prepare for the opportunities that matter to you.</p></div></div><div className="platform-tools">{landingHighlights.map(tool=><ToolLink key={tool.page} tool={tool} Icon={Icon}/>)}</div></section>
+      <section id="platform" className="public-section platform-section">
+        <div className="identity-section-intro"><h2>What’s your<br/><em>next move?</em></h2><p>Start wherever you need help. Your resume, job listings, and career insights stay connected in one workspace.</p></div>
+        <div className="pathway-grid">
+          {featuredPaths.map(path=>{
+            const group=serviceGroups.find(item=>item.id===path.id);
+            return <section className="pathway" data-category={path.id} key={path.id}>
+              <div className="pathway-header"><Icon name={path.icon} size={32}/><div><p>{group.label}</p><h3>{path.title}</h3></div></div>
+              <div className="pathway-links">{path.pages.map(page=><ToolLink key={page} tool={group.items.find(item=>item.page===page)} Icon={Icon}/>)}</div>
+            </section>;
+          })}
+        </div>
+      </section>
       <section id="approach" className="public-section approach-section"><div className="section-intro"><p className="public-section-label">How it works</p><div><h2>Start with what<br/>you already have.</h2><p>Your resume is the starting point. Qualivern helps you turn it into a clearer, more practical career plan.</p></div></div><div className="approach-grid">{[
         ['Upload your resume','Use a PDF, DOCX or pasted text to build your career profile.','upload'],
         ['Bring a role into focus','Import a supported job listing or paste the description to compare qualifications.','scan'],

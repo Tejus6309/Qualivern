@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { serviceGroups } from './navigation.mjs';
 
 export function Wordmark({ href = '#home' }) {
-  return <a className="editorial-wordmark" href={href} aria-label={href === '#overview' ? 'Qualivern overview' : 'Qualivern home'}>qualivern<span>.</span></a>;
+  return <a className="editorial-wordmark" href={href} aria-label={href === '#overview' ? 'Qualivern overview' : 'Qualivern home'}><i className="brand-mark" aria-hidden="true"/>qualivern<span>.</span></a>;
 }
 
 export function ToolLink({ tool, Icon, onClick, activePage }) {
@@ -86,7 +86,7 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
 
       <nav id="site-services" className={'site-mega'+(panel==='services'?' is-open':'')} aria-label="Services" aria-hidden={panel!=='services'} inert={panel!=='services'} data-open-panel="services">
         <div className="site-mega-clip"><div className="site-mega-inner">
-          {serviceGroups.map(group=><section className="site-service-group" key={group.id}><h2>{group.label}</h2>{group.items.map(item=><ToolLink key={item.page} tool={item} Icon={Icon} activePage={route} onClick={navigate}/>)}</section>)}
+          {serviceGroups.map(group=><section className="site-service-group" data-category={group.id} key={group.id}><h2>{group.label}</h2>{group.items.map(item=><ToolLink key={item.page} tool={item} Icon={Icon} activePage={route} onClick={navigate}/>)}</section>)}
         </div></div>
       </nav>
 
@@ -98,7 +98,7 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
       <nav id="site-mobile-menu" className={'site-mobile-menu'+(panel==='mobile'?' is-open':'')} aria-label="Mobile navigation" aria-hidden={panel!=='mobile'} inert={panel!=='mobile'} data-open-panel="mobile">
         <div className="site-mega-clip"><div className="site-mobile-inner">
           {signedIn?<a className="mobile-nav-row" href="#overview" aria-current={route==='overview'?'page':undefined} onClick={navigate}>Overview<Icon name="arrow" size={17}/></a>:<a className="mobile-nav-row" href="#home" aria-current={route==='home'?'page':undefined} onClick={navigate}>Home<Icon name="arrow" size={17}/></a>}
-          {serviceGroups.map(group=><section className="mobile-service-group" key={group.id}><button type="button" className="mobile-nav-row" aria-expanded={expanded===group.id} aria-controls={'mobile-services-'+group.id} onClick={()=>setExpanded(expanded===group.id?null:group.id)}>{group.label}<Icon name="down" size={19}/></button><div id={'mobile-services-'+group.id} className="mobile-service-items" hidden={expanded!==group.id}>{group.items.map(item=><ToolLink key={item.page} tool={item} Icon={Icon} activePage={route} onClick={navigate}/>)}</div></section>)}
+          {serviceGroups.map(group=><section className="mobile-service-group" data-category={group.id} key={group.id}><button type="button" className="mobile-nav-row" aria-expanded={expanded===group.id} aria-controls={'mobile-services-'+group.id} onClick={()=>setExpanded(expanded===group.id?null:group.id)}>{group.label}<Icon name="down" size={19}/></button><div id={'mobile-services-'+group.id} className="mobile-service-items" hidden={expanded!==group.id}>{group.items.map(item=><ToolLink key={item.page} tool={item} Icon={Icon} activePage={route} onClick={navigate}/>)}</div></section>)}
           {signedIn?<section className="mobile-service-group"><button type="button" className="mobile-nav-row" aria-expanded={expanded==='account'} aria-controls="mobile-account-links" onClick={()=>setExpanded(expanded==='account'?null:'account')}>My account<Icon name="down" size={19}/></button><div id="mobile-account-links" hidden={expanded!=='account'}><AccountLinks Icon={Icon} page={route} close={navigate} onLogout={onLogout} signingOut={signingOut}/></div></section>:<><a className="mobile-nav-row" href="#approach" onClick={navigate}>How it works<Icon name="arrow" size={17}/></a><a className="mobile-nav-row" href="#platform" onClick={navigate}>Explore tools<Icon name="arrow" size={17}/></a><a className="public-button public-button-solid mobile-sign-up" href="#signup" onClick={navigate}>Create an account<Icon name="arrow" size={17}/></a></>}
         </div></div>
       </nav>

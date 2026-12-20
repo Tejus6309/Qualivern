@@ -7,10 +7,10 @@ main analysis workflow. The previous keyword matcher remains for legacy unit tes
 ## Product features
 
 - Responsive public landing page, shared service mega menu with mobile
-  accordion navigation, focused sign-in and account creation screens, a single
-  dark theme and branded not-found
-  pages. The editorial portfolio image is served locally; no external image
-  service is required.
+  accordion navigation, focused sign-in and account creation screens, and
+  branded not-found pages. The single midnight/cobalt theme uses citron for
+  primary actions and distinct colors for resume, job and career tools.
+  The compressed editorial hero photograph is served locally.
 - Save and preview pasted or text-based PDF/DOCX resumes; extract a draft profile
   across any industry and review/edit it before saving. No OCR for scanned files.
 - Import public Greenhouse and Lever postings via their published APIs; save an
