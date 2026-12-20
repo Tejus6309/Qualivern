@@ -77,8 +77,8 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
         <div className="site-navbar-actions">
           {signedIn?<>
             {!workspace&&<a className="public-button public-button-solid site-workspace-cta" href="/#overview" onClick={navigate}>Workspace<Icon name="arrow" size={16}/></a>}
-            <button type="button" className={'site-account-trigger'+(accountActive?' selected':'')} aria-expanded={panel==='account'} aria-controls="site-account" onClick={event=>toggle('account',event)}><span className="mini-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span><Icon name="down" size={15}/></button>
-            <a className="site-mobile-user" href="/#profile" aria-label={'My profile: '+username} title={username} onClick={navigate}><span className="mini-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span></a>
+            <button type="button" className={'site-account-trigger'+(accountActive?' selected':'')} aria-expanded={panel==='account'} aria-controls="site-account" onClick={event=>toggle('account',event)}><span className="account-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span><Icon name="down" size={15}/></button>
+            <a className="site-mobile-user" href="/#profile" aria-label={'My profile: '+username} title={username} onClick={navigate}><span className="account-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><span className="site-username">{username}</span></a>
           </>:<><a className="site-sign-in" href="/#signin" onClick={navigate}>Sign in</a><a className="public-button public-button-solid site-sign-up" href="/#signup" onClick={navigate}>Get started<Icon name="arrow" size={16}/></a></>}
           <button type="button" className="site-mobile-toggle" aria-label={panel==='mobile'?'Close navigation':'Open navigation'} aria-expanded={panel==='mobile'} aria-controls="site-mobile-menu" onClick={event=>toggle('mobile',event)}><Icon name={panel==='mobile'?'close':'menu'} size={24}/></button>
         </div>
@@ -91,7 +91,7 @@ export function SiteNavigation({ username, workspace = false, route, Icon, panel
       </nav>
 
       {signedIn&&<div id="site-account" className={'site-account-panel'+(panel==='account'?' is-open':'')} aria-hidden={panel!=='account'} inert={panel!=='account'} data-open-panel="account">
-        <div className="site-account-heading"><span className="mini-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><div><strong>{username}</strong><small>My account</small></div></div>
+        <div className="site-account-heading"><span className="account-avatar" aria-hidden="true">{username.charAt(0).toUpperCase()}</span><div><strong>{username}</strong><small>My account</small></div></div>
         <AccountLinks Icon={Icon} page={route} close={navigate} onLogout={onLogout} signingOut={signingOut}/>
       </div>}
 
