@@ -3,7 +3,6 @@ import java.util.UUID;
 
 public class ReportManager {
     private final DatabaseManager store;
-    // Retain the original behavior of appending to a report for a resume during a server run.
     private final String runId = UUID.randomUUID().toString();
 
     public ReportManager(DatabaseManager store) {

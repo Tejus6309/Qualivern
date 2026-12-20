@@ -465,7 +465,6 @@ public class WebMain {
     static int savedId(String value) {
         try {
             int id = Integer.parseInt(value);
-            // Web requests use the exact decimal IDs shown in the saved lists.
             return id > 0 && Integer.toString(id).equals(value) ? id : 0;
         } catch (NumberFormatException error) {
             return 0;
@@ -515,7 +514,6 @@ public class WebMain {
         return value;
     }
 
-    // These response shapes use strings, numbers, lists and objects only.
     static String json(Object value) {
         if (value instanceof Number number) {
             return number.toString();

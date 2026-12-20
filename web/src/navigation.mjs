@@ -1,5 +1,3 @@
-// One source of truth for service labels, routes and descriptions. The public
-// site and signed-in workspace share these same destinations.
 export const serviceGroups = [
   { id: 'resume', label: 'Resume & profile', items: [
     { page: 'resumes', name: 'My resumes', icon: 'document', description: 'Upload, edit and manage your resumes.' },

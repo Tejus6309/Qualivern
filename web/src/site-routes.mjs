@@ -15,7 +15,6 @@ export function providerCallback(pathname,hash,search=''){
   return {route:recovery?'forgot':'signin',notice:{error:failed,message:failed?'The email link could not be completed. Request another verification or recovery email.':recovery?'Use the email-code recovery workflow.':'If your email was confirmed, sign in to continue.'}};
 }
 
-// Root links remain hash-based; only known browser paths are interpreted as pages.
 export function readSiteRoute(pathname, hash, workspaceRoutes) {
   if (pathname !== '/') {
     const slug=pathname.replace(/^\//,'').replace(/\/$/,'');

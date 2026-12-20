@@ -5,11 +5,15 @@ final class Usernames {
     private Usernames() {}
 
     static String normalize(String value) {
-        String name = value.strip().toLowerCase(Locale.ROOT);
-        if (!name.matches("[a-z0-9_.-]{3,32}")) {
+        String name = value.strip();
+        if (!name.matches("[a-zA-Z0-9_.-]{3,32}")) {
             throw new IllegalArgumentException("Use 3 to 32 letters, numbers, dots, underscores or hyphens for your username.");
         }
         return name;
+    }
+
+    static String lookupKey(String value) {
+        return normalize(value).toLowerCase(Locale.ROOT);
     }
 
     static String preferred(String value) {

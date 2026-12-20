@@ -89,7 +89,9 @@ public class CoreTests {
     public static void main(String[] args) throws Exception {
         Path fixtures = Path.of(args[0]);
 
-        check("Usernames are normalized case-insensitively", Usernames.normalize("  Tejus.Pathania ").equals("tejus.pathania"));
+        check("Usernames retain the chosen capitalization", Usernames.normalize("  Tejus.Pathania ").equals("Tejus.Pathania"));
+        check("Username lookup keys ignore capitalization", Usernames.lookupKey("Tejus.Pathania").equals(Usernames.lookupKey("TEJUS.PATHANIA")));
+        check("Uppercase-only usernames are valid", Usernames.preferred("TEJUS").equals("TEJUS"));
         rejects("Email cannot be claimed as a username",IllegalArgumentException.class,()->Usernames.normalize("tejus@example.com"));
         rejects("Username rejects invalid characters",IllegalArgumentException.class,()->Usernames.normalize("hello world"));
         rejects("Username must have at least three characters",IllegalArgumentException.class,()->Usernames.normalize("ab"));

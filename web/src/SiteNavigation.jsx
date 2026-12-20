@@ -21,7 +21,6 @@ function AccountLinks({ Icon, page, close, onLogout, signingOut }) {
   </div>;
 }
 
-/** Shared navigation: top-of-page desktop mega menu, compact mobile accordion. */
 export function SiteNavigation({ username, workspace = false, route, Icon, panel, setPanel, onLogout, signingOut = false }) {
   const signedIn = !!username;
   const header = useRef(null), lastTrigger = useRef(null);

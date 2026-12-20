@@ -43,11 +43,12 @@ public class DatabaseTestSetup {
                         store.ensureAuthIdentity(second,"qualivern-test@example.net");
                         if(!store.claimHandle(first,"Test.Qualivern"))throw new AssertionError("Initial username claim failed");
                         if(store.claimHandle(second,"test.qualivern"))throw new AssertionError("Duplicate username was accepted");
-                        if(!store.displayIdentity(first).equals("test.qualivern"))throw new AssertionError("Session display leaked email");
+                        if(!store.displayIdentity(first).equals("Test.Qualivern"))throw new AssertionError("Username capitalization was not preserved");
                         if(!store.displayIdentity(second).equals("qualivern-test"))throw new AssertionError("Existing account fallback failed");
-                        if(!store.findAuthIdentity("test.qualivern").owner().equals(first))throw new AssertionError("Username resolved the wrong owner");
+                        if(!store.findAuthIdentity("test.qualivern").owner().equals(first)||!store.findAuthIdentity("TEST.QUALIVERN").owner().equals(first))throw new AssertionError("Case-insensitive username lookup failed");
+                        if(!store.changeHandle(first,"TEST.Qualivern").equals("TEST.Qualivern")||!store.displayIdentity(first).equals("TEST.Qualivern"))throw new AssertionError("Capitalization-only update failed");
                         try{store.changeHandle(second,"TEST.QUALIVERN");throw new AssertionError("Duplicate username update accepted");}catch(IllegalArgumentException expected){}
-                        store.changeHandle(first,"new.qualivern");
+                        store.changeHandle(first,"New.Qualivern");
                         if(store.findAuthIdentity("test.qualivern")!=null||!store.findAuthIdentity("new.qualivern").owner().equals(first))throw new AssertionError("Username change did not preserve owner");
                         System.out.println("true");
                     } finally {store.deleteIdentity(first);store.deleteIdentity(second);}

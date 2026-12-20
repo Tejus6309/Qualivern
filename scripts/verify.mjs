@@ -1,4 +1,3 @@
-// Optional automated checks using only Node's built-in modules and the project's JDK.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -228,7 +227,6 @@ try {
   check('Profiles, versions and tracker survive restart', (await api('/career')).data.applications[0].data.stage==='Applied' && (await api('/career')).data.versions.length===1);
   check('Reports survive restart', databaseSetup('report-count')==='1');
   check('ATS reports survive restart',(await api('/career?ats')).data.ats.length===2);
-  // Verify account isolation, including attempted access by identifier.
   await api('/logout', {});
   check('Second account registers', (await api('/register', { username: 'other', password: 'LocalTest456!' })).status === 200);
   const privateWorkspace = (await api('/workspace')).data;

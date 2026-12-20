@@ -41,7 +41,8 @@ output. No local database required for normal operation.
    redirect/site URL appropriately. The application uses username or email/password sign-in with
    server-side token validation; access sessions are limited to at most one
    hour and users sign in again when they expire.
-   Signup requires a unique username and email address. Confirm the email, then
+   Signup requires a unique username and email address. Username capitalization is
+   preserved, while sign-in and uniqueness checks ignore case. Confirm the email, then
    sign in with the username or email. Older accounts receive a username derived
    from their email address on their next sign-in or session refresh, with a
    unique suffix if needed. Settings lets users change their username without
@@ -180,7 +181,8 @@ saved by this checker. No schema change or additional API key is required.
 - Public tool guides, privacy, usage terms, methodology and support content are
   prerendered by npm run build. Public URLs have unique metadata, a sitemap and
   favicon. See docs/RENDER_DEPLOYMENT.md for canonical origin configuration.
-- Email verification resend and secure email-code password recovery are available
+- Email verification resend is available after a signup requiring confirmation or
+  from Forgot password. Secure email-code password recovery is available
   through the auth provider. **Recovery must be configured before enabling it:** set
   the Supabase reset-password email template to include the token code
   {{ .Token }}, provide the #reset URL, then set CAREER_RECOVERY_OTP_ENABLED=true.

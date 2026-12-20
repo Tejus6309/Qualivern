@@ -142,7 +142,8 @@ public class DatabaseManager {
             statement.executeUpdate("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL");
             statement.executeUpdate("ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT");
             statement.executeUpdate("ALTER TABLE users ADD COLUMN IF NOT EXISTS handle VARCHAR(32) COLLATE \"C\"");
-            statement.executeUpdate("CREATE UNIQUE INDEX IF NOT EXISTS users_handle_unique_idx ON users(handle) WHERE handle IS NOT NULL");
+            statement.executeUpdate("CREATE UNIQUE INDEX IF NOT EXISTS users_handle_ci_unique_idx ON users(lower(handle)) WHERE handle IS NOT NULL");
+            statement.executeUpdate("DROP INDEX IF EXISTS users_handle_unique_idx");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS resumes_owner_idx ON resumes(owner)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner)");
             statement.executeUpdate("CREATE INDEX IF NOT EXISTS history_owner_idx ON match_history(owner, id DESC)");
@@ -190,7 +191,7 @@ public class DatabaseManager {
             statement.setBytes(3, hash);
             return statement.executeUpdate() == 1;
         } catch (SQLException error) {
-            if ("23505".equals(error.getSQLState())) return false; // Duplicate username.
+            if ("23505".equals(error.getSQLState())) return false;
             throw error;
         }
     }
@@ -327,7 +328,6 @@ public class DatabaseManager {
                 """;
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            // A ranking is saved as a single transaction.
             connection.setAutoCommit(false);
             try {
                 for (MatchResult result : results) {
@@ -479,7 +479,6 @@ public class DatabaseManager {
         }
         return result;
     }
-    // Fetch the requested record families in one owner-scoped, indexed query.
     Map<String,Object> careerRecordsBatch(String owner,Map<String,String> kinds)throws SQLException{
         var output=new java.util.LinkedHashMap<String,Object>();
         var byKind=new java.util.HashMap<String,com.fasterxml.jackson.databind.node.ArrayNode>();
@@ -575,7 +574,6 @@ public class DatabaseManager {
             c.setAutoCommit(false);String value=String.valueOf(id);
             scoped(c,"DELETE FROM match_history WHERE owner=? AND job_id=?",owner,id);
             scoped(c,"DELETE FROM career_records WHERE owner=? AND kind IN ('application','advice') AND body->>'jobId'=?",owner,value);
-            // Preserve other opportunities in a comparison run.
             scoped(c,"UPDATE career_records r SET body=jsonb_set(body,'{matches}',COALESCE((SELECT jsonb_agg(m) FROM jsonb_array_elements(r.body->'matches') m WHERE m->>'jobId'<>?),'[]'::jsonb)) WHERE owner=? AND kind='match' AND jsonb_typeof(body->'matches')='array'",value,owner);
             scoped(c,"DELETE FROM career_records WHERE owner=? AND kind='match' AND body->'matches'='[]'::jsonb",owner);
             if(scoped(c,"DELETE FROM jobs WHERE owner=? AND id=?",owner,id)!=1)throw new IllegalArgumentException("Job not found.");
@@ -621,8 +619,8 @@ public class DatabaseManager {
     record AuthIdentity(String owner, String email) {}
 
     AuthIdentity findAuthIdentity(String handle) throws SQLException {
-        try (Connection c=connect(); PreparedStatement p=c.prepareStatement("SELECT username,email FROM users WHERE handle=? AND email IS NOT NULL AND password_hash IS NULL")) {
-            p.setString(1,handle);
+        try (Connection c=connect(); PreparedStatement p=c.prepareStatement("SELECT username,email FROM users WHERE lower(handle)=? AND handle IS NOT NULL AND email IS NOT NULL AND password_hash IS NULL")) {
+            p.setString(1,Usernames.lookupKey(handle));
             try (ResultSet r=p.executeQuery()) { return r.next() ? new AuthIdentity(r.getString(1),r.getString(2)) : null; }
         }
     }
